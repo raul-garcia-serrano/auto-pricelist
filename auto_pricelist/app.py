@@ -1,0 +1,649 @@
+from __future__ import annotations
+
+import sys
+import threading
+import traceback
+from datetime import datetime
+from pathlib import Path
+
+import pandas as pd
+from PySide6.QtCore import (QAbstractTableModel, QDate, QDir, QModelIndex, QSettings, QSortFilterProxyModel,
+                            QStandardPaths, Qt, QThread, QUrl, Signal)
+from PySide6.QtGui import QDesktopServices, QIcon, QRegularExpressionValidator
+from PySide6.QtSvgWidgets import QSvgWidget
+from PySide6.QtWidgets import (
+    QAbstractItemView, QApplication, QButtonGroup, QComboBox, QDateEdit, QFileDialog, QFrame, QGridLayout,
+    QHBoxLayout, QHeaderView, QInputDialog, QLabel, QLineEdit, QMainWindow, QMessageBox, QPlainTextEdit,
+    QProgressBar, QPushButton, QRadioButton, QSizePolicy, QStackedWidget, QTableView, QTabWidget, QVBoxLayout,
+    QWidget,
+)
+
+from auto_pricelist import APP_NAME, APP_ORG, APP_VERSION, theme
+from auto_pricelist.config import MODE_CONSUMPTION, MODE_UNIT
+from auto_pricelist.i18n import DEFAULT_LANG, LANGUAGES, tr
+from auto_pricelist.pipeline import STEPS, Cancelled, JobContext, JobParams, JobResult, Step, cleanup, demo_steps
+from auto_pricelist.pricelist import DESC, PRICE, REF, TOTAL, UNITS
+from auto_pricelist.resources import asset_path
+
+LOGO_RATIO = 186.72 / 130.29
+
+
+# ---------------------------------------------------------------- widgets
+class StepRow(QWidget):
+    STATES = {
+        "pending": (theme.WHITE, theme.GREY_TEXT, "#C8C8C8", None),
+        "running": (theme.ORANGE, theme.WHITE, theme.ORANGE, "st_running"),
+        "done": (theme.BLACK, theme.WHITE, theme.BLACK, "st_done"),
+        "error": (theme.RED, theme.WHITE, theme.RED, "st_error"),
+        "todo": (theme.WHITE, theme.ORANGE, theme.ORANGE, "st_todo"),
+    }
+
+    def __init__(self, index: int, key: str):
+        super().__init__()
+        self.index, self.key, self.state, self.lang = index, key, "pending", DEFAULT_LANG
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(0, 3, 0, 3)
+        lay.setSpacing(12)
+        self.badge = QLabel(str(index), alignment=Qt.AlignCenter)
+        self.badge.setFixedSize(26, 26)
+        self.title = QLabel()
+        self.status = QLabel(objectName="CardHint")
+        lay.addWidget(self.badge)
+        lay.addWidget(self.title, 1)
+        lay.addWidget(self.status)
+        self.set_state("pending")
+
+    def retranslate(self, lang: str) -> None:
+        self.lang = lang
+        self.title.setText(tr(lang, f"step_{self.key}"))
+        self.set_state(self.state)
+
+    def set_state(self, state: str) -> None:
+        self.state = state
+        bg, fg, border, text_key = self.STATES[state]
+        self.badge.setText("✓" if state == "done" else ("!" if state == "error" else str(self.index)))
+        self.badge.setStyleSheet(f"background:{bg}; color:{fg}; border:2px solid {border}; border-radius:13px;"
+                                 "font-weight:700; font-size:9pt;")
+        self.title.setStyleSheet("font-weight:600;" if state == "running" else "")
+        self.status.setText(tr(self.lang, text_key) if text_key else "")
+
+
+class ModeOption(QRadioButton):
+    """Radio button rendered as a selectable card with a hint line."""
+
+    def __init__(self):
+        super().__init__()
+        self.setObjectName("ModeOption")
+        self.setCursor(Qt.PointingHandCursor)
+        self.setMinimumHeight(54)
+
+
+class PricelistModel(QAbstractTableModel):
+    def __init__(self):
+        super().__init__()
+        self.df = pd.DataFrame()
+        self.headers: list[str] = []
+        self.keys: list[str] = []
+
+    def set_data(self, df: pd.DataFrame, lang: str) -> None:
+        self.beginResetModel()
+        self.df = df.reset_index(drop=True)
+        labels = {REF: "col_ref", DESC: "col_desc", UNITS: "col_units", PRICE: "col_price", TOTAL: "col_total"}
+        self.keys = list(df.columns)
+        self.headers = [tr(lang, labels[k]) for k in self.keys]
+        self.endResetModel()
+
+    def rowCount(self, parent=QModelIndex()) -> int:
+        return 0 if parent.isValid() else len(self.df)
+
+    def columnCount(self, parent=QModelIndex()) -> int:
+        return 0 if parent.isValid() else len(self.keys)
+
+    def data(self, index: QModelIndex, role: int = Qt.DisplayRole):
+        if not index.isValid():
+            return None
+        key = self.keys[index.column()]
+        value = self.df.iat[index.row(), index.column()]
+        if role == Qt.DisplayRole:
+            if key in (PRICE, TOTAL):
+                return f"{value:,.2f} €".replace(",", "X").replace(".", ",").replace("X", ".")
+            return str(value)
+        if role == Qt.UserRole:
+            return value
+        if role == Qt.TextAlignmentRole:
+            return int((Qt.AlignRight if key in (UNITS, PRICE, TOTAL) else Qt.AlignLeft) | Qt.AlignVCenter)
+        if role == Qt.FontRole and key == REF:
+            from PySide6.QtGui import QFont
+            f = QFont()
+            f.setBold(True)
+            return f
+        return None
+
+    def headerData(self, section: int, orientation, role: int = Qt.DisplayRole):
+        if role == Qt.DisplayRole and orientation == Qt.Horizontal:
+            return self.headers[section]
+        if role == Qt.DisplayRole and orientation == Qt.Vertical:
+            return str(section + 1)
+        return None
+
+
+class KpiCard(QFrame):
+    def __init__(self):
+        super().__init__(objectName="Kpi")
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(18, 12, 18, 12)
+        lay.setSpacing(2)
+        self.value = QLabel(objectName="KpiValue")
+        self.label = QLabel(objectName="KpiLabel")
+        lay.addWidget(self.value)
+        lay.addWidget(self.label)
+
+    def set(self, label: str, value: str) -> None:
+        self.label.setText(label.upper())
+        self.value.setText(value)
+
+
+# ---------------------------------------------------------------- worker
+class Worker(QThread):
+    step_changed = Signal(int, str)
+    log = Signal(str)
+    confirm_request = Signal(str, str)
+    choose_request = Signal(str, str, list)
+    finished_job = Signal(bool, str, object)
+
+    def __init__(self, params: JobParams, steps: list[Step]):
+        super().__init__()
+        self.params, self.steps = params, steps
+        self._answer = None
+        self._answered = threading.Event()
+
+    def answer(self, value) -> None:
+        self._answer = value
+        self._answered.set()
+
+    def _ask(self, signal, *args):
+        self._answered.clear()
+        signal.emit(*args)
+        self._answered.wait()
+        return self._answer
+
+    def run(self) -> None:
+        import pythoncom
+        pythoncom.CoInitialize()
+        ctx = JobContext(self.params, self.log.emit,
+                         lambda title, text: bool(self._ask(self.confirm_request, title, text)),
+                         lambda title, text, options: self._ask(self.choose_request, title, text, options))
+        try:
+            for i, step in enumerate(self.steps):
+                self.step_changed.emit(i, "running")
+                try:
+                    step.run(ctx)
+                except Cancelled as exc:
+                    self.step_changed.emit(i, "error")
+                    self.finished_job.emit(False, str(exc), None)
+                    return
+                except Exception as exc:
+                    self.step_changed.emit(i, "error")
+                    self.log.emit(traceback.format_exc())
+                    self.finished_job.emit(False, tr(self.params.lang, "finished_error",
+                                                     step=tr(self.params.lang, f"step_{step.key}"), err=exc), None)
+                    return
+                self.step_changed.emit(i, "done")
+            self.finished_job.emit(True, tr(self.params.lang, "finished_ok"), ctx.data.get("result"))
+        finally:
+            cleanup(ctx)
+
+
+# ---------------------------------------------------------------- main window
+class MainWindow(QMainWindow):
+    def __init__(self, demo: bool = False):
+        super().__init__()
+        self.demo = demo
+        self.worker: Worker | None = None
+        self.result: JobResult | None = None
+        self.settings = QSettings(APP_ORG, APP_NAME)
+        self.lang = self.settings.value("language", DEFAULT_LANG, str)
+        if self.lang not in LANGUAGES:
+            self.lang = DEFAULT_LANG
+
+        self.setWindowTitle(f"{APP_NAME} · B&R")
+        self.setWindowIcon(QIcon(asset_path("logo-bnr.svg")))
+        self.resize(1120, 760)
+        self.setMinimumSize(960, 680)
+
+        root = QWidget(objectName="Root")
+        outer = QVBoxLayout(root)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+        outer.addWidget(self._build_header())
+
+        self.tabs = QTabWidget(objectName="MainTabs")
+        self.tabs.setDocumentMode(True)
+        self.tabs.addTab(self._build_process_page(), "")
+        self.tabs.addTab(self._build_results_page(), "")
+        outer.addWidget(self.tabs, 1)
+        self.setCentralWidget(root)
+
+        self.retranslate()
+
+    # ---------- construction ----------
+    def _build_header(self) -> QWidget:
+        header = QFrame(objectName="Header")
+        header.setFixedHeight(96)
+        lay = QHBoxLayout(header)
+        lay.setContentsMargins(28, 12, 28, 12)
+        lay.setSpacing(20)
+        logo = QSvgWidget(asset_path("logo-bnr.svg"))
+        logo.setFixedSize(int(64 * LOGO_RATIO), 64)
+        lay.addWidget(logo)
+        sep = QFrame()
+        sep.setFixedSize(1, 48)
+        sep.setStyleSheet(f"background:{theme.GREY_LINE};")
+        lay.addWidget(sep)
+        titles = QVBoxLayout()
+        titles.setSpacing(0)
+        titles.addStretch()
+        titles.addWidget(QLabel("Auto-Pricelist", objectName="AppTitle"))
+        self.subtitle = QLabel(objectName="AppSubtitle")
+        titles.addWidget(self.subtitle)
+        titles.addStretch()
+        lay.addLayout(titles, 1)
+
+        self.lang_label = QLabel(objectName="CardHint")
+        self.lang_combo = QComboBox(objectName="LangCombo")
+        for code, name in LANGUAGES.items():
+            self.lang_combo.addItem(name, code)
+        self.lang_combo.setCurrentIndex(list(LANGUAGES).index(self.lang))
+        self.lang_combo.currentIndexChanged.connect(self._on_language)
+        right = QVBoxLayout()
+        right.setSpacing(4)
+        right.addStretch()
+        row = QHBoxLayout()
+        row.addWidget(self.lang_label)
+        row.addWidget(self.lang_combo)
+        right.addLayout(row)
+        ver = QLabel(f"v{APP_VERSION}", objectName="CardHint", alignment=Qt.AlignRight)
+        right.addWidget(ver)
+        right.addStretch()
+        lay.addLayout(right)
+        return header
+
+    def _card(self) -> tuple[QFrame, QVBoxLayout, QLabel, QLabel]:
+        card = QFrame(objectName="Card")
+        lay = QVBoxLayout(card)
+        lay.setContentsMargins(24, 20, 24, 24)
+        lay.setSpacing(6)
+        head = QHBoxLayout()
+        accent = QFrame()
+        accent.setFixedSize(4, 20)
+        accent.setStyleSheet(f"background:{theme.ORANGE}; border-radius:2px;")
+        title = QLabel(objectName="CardTitle")
+        head.addWidget(accent)
+        head.addWidget(title, 1)
+        lay.addLayout(head)
+        hint = QLabel(objectName="CardHint", wordWrap=True)
+        lay.addWidget(hint)
+        lay.addSpacing(10)
+        return card, lay, title, hint
+
+    def _build_process_page(self) -> QWidget:
+        page = QWidget(objectName="Page")
+        body = QHBoxLayout(page)
+        body.setContentsMargins(24, 20, 24, 20)
+        body.setSpacing(20)
+        body.addWidget(self._build_form_card(), 1)
+        body.addWidget(self._build_progress_card(), 1)
+        return page
+
+    def _build_form_card(self) -> QWidget:
+        card, lay, self.form_title, self.form_hint = self._card()
+
+        self.lbl_customer = QLabel(objectName="FieldLabel")
+        lay.addWidget(self.lbl_customer)
+        self.customer = QLineEdit()
+        self.customer.setValidator(QRegularExpressionValidator(r"[A-Za-z0-9]{1,10}"))
+        self.customer.setText(self.settings.value("last_customer", "", str))
+        lay.addWidget(self.customer)
+        lay.addSpacing(8)
+
+        self.lbl_period = QLabel(objectName="FieldLabel")
+        lay.addWidget(self.lbl_period)
+        dates = QGridLayout()
+        dates.setHorizontalSpacing(12)
+        dates.setVerticalSpacing(2)
+        today = QDate.currentDate()
+        self.date_from = self._date_edit(today.addYears(-1))
+        self.date_to = self._date_edit(today)
+        self.lbl_from = QLabel(objectName="CardHint")
+        self.lbl_to = QLabel(objectName="CardHint")
+        dates.addWidget(self.lbl_from, 0, 0)
+        dates.addWidget(self.lbl_to, 0, 1)
+        dates.addWidget(self.date_from, 1, 0)
+        dates.addWidget(self.date_to, 1, 1)
+        lay.addLayout(dates)
+        lay.addSpacing(8)
+
+        self.lbl_mode = QLabel(objectName="FieldLabel")
+        lay.addWidget(self.lbl_mode)
+        modes = QHBoxLayout()
+        modes.setSpacing(10)
+        self.mode_group = QButtonGroup(self)
+        self.mode_unit, self.mode_consumption = ModeOption(), ModeOption()
+        for btn, mode in ((self.mode_unit, MODE_UNIT), (self.mode_consumption, MODE_CONSUMPTION)):
+            btn.setProperty("mode", mode)
+            self.mode_group.addButton(btn)
+            modes.addWidget(btn, 1)
+        (self.mode_consumption if self.settings.value("mode", MODE_UNIT, str) == MODE_CONSUMPTION
+         else self.mode_unit).setChecked(True)
+        lay.addLayout(modes)
+        lay.addSpacing(8)
+
+        self.lbl_output = QLabel(objectName="FieldLabel")
+        lay.addWidget(self.lbl_output)
+        row = QHBoxLayout()
+        default_dir = QStandardPaths.writableLocation(QStandardPaths.DocumentsLocation)
+        self.output_dir = QLineEdit(QDir.toNativeSeparators(self.settings.value("last_output_dir", default_dir, str)))
+        self.browse_btn = QPushButton()
+        self.browse_btn.clicked.connect(self._browse)
+        row.addWidget(self.output_dir, 1)
+        row.addWidget(self.browse_btn)
+        lay.addLayout(row)
+
+        lay.addStretch()
+        self.run_btn = QPushButton(objectName="Primary")
+        self.run_btn.setCursor(Qt.PointingHandCursor)
+        self.run_btn.clicked.connect(self._start)
+        lay.addWidget(self.run_btn)
+        self.open_btn = QPushButton()
+        self.open_btn.clicked.connect(self._open_output)
+        lay.addWidget(self.open_btn)
+        return card
+
+    def _date_edit(self, value: QDate) -> QDateEdit:
+        d = QDateEdit(value)
+        d.setCalendarPopup(True)
+        d.setDisplayFormat("dd.MM.yyyy")
+        return d
+
+    def _build_progress_card(self) -> QWidget:
+        card, lay, self.progress_title, self.progress_hint = self._card()
+        self.rows = [StepRow(i, s.key) for i, s in enumerate(STEPS, start=1)]
+        for r in self.rows:
+            lay.addWidget(r)
+        lay.addSpacing(6)
+        self.progress = QProgressBar(maximum=len(STEPS), textVisible=False)
+        self.progress.setFixedHeight(6)
+        lay.addWidget(self.progress)
+        lay.addSpacing(6)
+        self.lbl_log = QLabel(objectName="FieldLabel")
+        lay.addWidget(self.lbl_log)
+        self.log = QPlainTextEdit(objectName="Log", readOnly=True)
+        self.log.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
+        lay.addWidget(self.log, 1)
+        return card
+
+    def _build_results_page(self) -> QWidget:
+        page = QWidget(objectName="Page")
+        outer = QVBoxLayout(page)
+        outer.setContentsMargins(24, 20, 24, 20)
+        card, lay, self.res_title, self.res_hint = self._card()
+        outer.addWidget(card)
+
+        self.res_stack = QStackedWidget()
+        self.res_empty = QLabel(objectName="EmptyState", alignment=Qt.AlignCenter, wordWrap=True)
+        self.res_stack.addWidget(self.res_empty)
+
+        content = QWidget()
+        c = QVBoxLayout(content)
+        c.setContentsMargins(0, 0, 0, 0)
+        c.setSpacing(12)
+        kpis = QHBoxLayout()
+        kpis.setSpacing(12)
+        self.kpi_items, self.kpi_units, self.kpi_total = KpiCard(), KpiCard(), KpiCard()
+        for k in (self.kpi_items, self.kpi_units, self.kpi_total):
+            kpis.addWidget(k, 1)
+        c.addLayout(kpis)
+
+        tools = QHBoxLayout()
+        self.search = QLineEdit(objectName="Search")
+        self.search.textChanged.connect(self._filter)
+        self.res_open_xlsx = QPushButton(objectName="Primary")
+        self.res_open_xlsx.setCursor(Qt.PointingHandCursor)
+        self.res_open_xlsx.clicked.connect(self._open_result)
+        self.res_open_dir = QPushButton()
+        self.res_open_dir.clicked.connect(self._open_result_dir)
+        tools.addWidget(self.search, 1)
+        tools.addWidget(self.res_open_dir)
+        tools.addWidget(self.res_open_xlsx)
+        c.addLayout(tools)
+
+        self.model = PricelistModel()
+        self.proxy = QSortFilterProxyModel(filterCaseSensitivity=Qt.CaseInsensitive, filterKeyColumn=-1)
+        self.proxy.setSortRole(Qt.UserRole)
+        self.proxy.setSourceModel(self.model)
+        self.table = QTableView(objectName="ResultTable")
+        self.table.setModel(self.proxy)
+        self.table.setSortingEnabled(True)
+        self.table.setAlternatingRowColors(True)
+        self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.table.verticalHeader().setDefaultSectionSize(28)
+        self.table.verticalHeader().setVisible(False)
+        self.table.horizontalHeader().setHighlightSections(False)
+        c.addWidget(self.table, 1)
+        self.res_file = QLabel(objectName="CardHint")
+        c.addWidget(self.res_file)
+        self.res_stack.addWidget(content)
+        lay.addWidget(self.res_stack, 1)
+        return page
+
+    # ---------- i18n ----------
+    def t(self, key: str, **kw) -> str:
+        return tr(self.lang, key, **kw)
+
+    def _on_language(self) -> None:
+        self.lang = self.lang_combo.currentData()
+        self.settings.setValue("language", self.lang)
+        self.retranslate()
+
+    def retranslate(self) -> None:
+        t = self.t
+        self.subtitle.setText(t("app_subtitle"))
+        self.lang_label.setText(t("language"))
+        self.tabs.setTabText(0, t("tab_process"))
+        self.tabs.setTabText(1, t("tab_results"))
+        self.form_title.setText(t("card_form"))
+        self.form_hint.setText(t("card_form_hint"))
+        self.lbl_customer.setText(t("customer").upper())
+        self.customer.setPlaceholderText(t("customer_ph"))
+        self.lbl_period.setText(t("period").upper())
+        self.lbl_from.setText(t("from"))
+        self.lbl_to.setText(t("to"))
+        self.lbl_mode.setText(t("mode").upper())
+        self.mode_unit.setText(f"{t('mode_unit')}\n{t('mode_unit_hint')}")
+        self.mode_consumption.setText(f"{t('mode_consumption')}\n{t('mode_consumption_hint')}")
+        self.lbl_output.setText(t("output_dir").upper())
+        self.browse_btn.setText(t("browse"))
+        busy = bool(self.worker and self.worker.isRunning())
+        self.run_btn.setText(t("running") if busy else t("run"))
+        self.open_btn.setText(t("open_folder"))
+        self.progress_title.setText(t("card_progress"))
+        self.progress_hint.setText(t("card_progress_hint"))
+        self.lbl_log.setText(t("log").upper())
+        for r in self.rows:
+            r.retranslate(self.lang)
+        self.res_title.setText(t("tab_results"))
+        self.res_empty.setText(t("res_empty"))
+        self.search.setPlaceholderText(t("res_search"))
+        self.res_open_xlsx.setText(t("res_open"))
+        self.res_open_dir.setText(t("open_folder"))
+        self._refresh_results()
+        if not busy:
+            self.statusBar().showMessage(t("demo") if self.demo else t("ready"))
+
+    # ---------- results ----------
+    def _refresh_results(self) -> None:
+        r = self.result
+        if r is None:
+            self.res_hint.setText("")
+            self.res_stack.setCurrentIndex(0)
+            return
+        t = self.t
+        consumption = r.mode == MODE_CONSUMPTION
+        self.res_hint.setText(f"{r.customer_name} · {r.customer} · "
+                              f"{t('mode_consumption') if consumption else t('mode_unit')}")
+        self.model.set_data(r.pricelist, self.lang)
+        self.table.horizontalHeader().setSortIndicator(-1, Qt.AscendingOrder)
+        self.proxy.sort(-1)  # keep the price list order (alphabetical / by revenue)
+        self.kpi_items.set(t("res_items"), f"{len(r.pricelist)}")
+        self.kpi_units.setVisible(consumption)
+        self.kpi_total.setVisible(consumption)
+        if consumption:
+            self.kpi_units.set(t("res_units"), f"{int(r.pricelist[UNITS].sum()):,}".replace(",", "."))
+            total = f"{r.pricelist[TOTAL].sum():,.2f} €".replace(",", "X").replace(".", ",").replace("X", ".")
+            self.kpi_total.set(t("res_total"), total)
+        self.res_file.setText(f"{t('res_file')}: {QDir.toNativeSeparators(str(r.path))}")
+        header = self.table.horizontalHeader()
+        for i, key in enumerate(self.model.keys):
+            header.setSectionResizeMode(i, QHeaderView.Stretch if key == DESC else QHeaderView.ResizeToContents)
+        self.res_stack.setCurrentIndex(1)
+
+    def _filter(self, text: str) -> None:
+        self.proxy.setFilterFixedString(text)
+
+    def _open_result(self) -> None:
+        if self.result:
+            QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.result.path)))
+
+    def _open_result_dir(self) -> None:
+        if self.result:
+            QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.result.path.parent)))
+
+    # ---------- actions ----------
+    def _browse(self) -> None:
+        d = QFileDialog.getExistingDirectory(self, self.t("output_dir"), self.output_dir.text())
+        if d:
+            self.output_dir.setText(QDir.toNativeSeparators(d))
+
+    def _open_output(self) -> None:
+        QDesktopServices.openUrl(QUrl.fromLocalFile(self.output_dir.text()))
+
+    def _append_log(self, text: str) -> None:
+        self.log.appendPlainText(f"{datetime.now():%H:%M:%S}  {text}")
+
+    def _mode(self) -> str:
+        return self.mode_group.checkedButton().property("mode")
+
+    def _validate(self) -> JobParams | None:
+        errors = []
+        customer = self.customer.text().strip()
+        if not customer:
+            errors.append(self.t("err_customer"))
+        d_from, d_to = self.date_from.date().toPython(), self.date_to.date().toPython()
+        if d_from > d_to:
+            errors.append(self.t("err_dates"))
+        out_text = self.output_dir.text().strip()
+        out = Path(out_text)
+        if not out_text:
+            errors.append(self.t("err_folder"))
+        else:
+            try:
+                out.mkdir(parents=True, exist_ok=True)
+            except OSError as exc:
+                errors.append(self.t("err_folder_use", err=exc))
+        if errors:
+            QMessageBox.warning(self, APP_NAME, "\n".join(errors))
+            return None
+        return JobParams(customer, d_from, d_to, out, self.lang, self._mode())
+
+    def _start(self) -> None:
+        params = self._validate()
+        if not params:
+            return
+        self.settings.setValue("last_customer", params.customer)
+        self.settings.setValue("last_output_dir", str(params.output_dir))
+        self.settings.setValue("mode", params.mode)
+
+        for r in self.rows:
+            r.set_state("pending")
+        self.progress.setValue(0)
+        self.log.clear()
+        mode_name = self.t("mode_consumption" if params.mode == MODE_CONSUMPTION else "mode_unit")
+        self._append_log(self.t("log_job", customer=params.customer, d_from=f"{params.date_from:%d.%m.%Y}",
+                                d_to=f"{params.date_to:%d.%m.%Y}", mode=mode_name.lower(), out=params.output_dir))
+
+        self.worker = Worker(params, demo_steps() if self.demo else STEPS)
+        self.worker.step_changed.connect(self._on_step)
+        self.worker.log.connect(self._append_log)
+        self.worker.confirm_request.connect(self._on_confirm)
+        self.worker.choose_request.connect(self._on_choose)
+        self.worker.finished_job.connect(self._on_finished)
+        self._set_busy(True)
+        self.worker.start()
+
+    def _on_step(self, index: int, state: str) -> None:
+        self.rows[index].set_state(state)
+        if state == "done":
+            self.progress.setValue(index + 1)
+        text_key = StepRow.STATES[state][3]
+        status = self.t(text_key) if text_key else ""
+        self.statusBar().showMessage(f"{self.t('step_' + STEPS[index].key)}: {status}")
+
+    def _bring_to_front(self) -> None:
+        self.showNormal()
+        self.raise_()
+        self.activateWindow()
+
+    def _on_confirm(self, title: str, text: str) -> None:
+        self._bring_to_front()
+        box = QMessageBox(QMessageBox.Question, title, text, parent=self)
+        ok = box.addButton(self.t("confirm_ok"), QMessageBox.AcceptRole)
+        box.addButton(self.t("confirm_cancel"), QMessageBox.RejectRole)
+        box.exec()
+        self.worker.answer(box.clickedButton() is ok)
+
+    def _on_choose(self, title: str, text: str, options: list) -> None:
+        self._bring_to_front()
+        dlg = QInputDialog(self)
+        dlg.setWindowTitle(title)
+        dlg.setLabelText(text)
+        dlg.setComboBoxItems(options)
+        dlg.setOkButtonText(self.t("choose_ok"))
+        dlg.setCancelButtonText(self.t("confirm_cancel"))
+        dlg.resize(560, dlg.height())
+        self.worker.answer(dlg.textValue() if dlg.exec() else None)
+
+    def _on_finished(self, ok: bool, message: str, result) -> None:
+        self._set_busy(False)
+        self._append_log(message)
+        self.statusBar().showMessage(message)
+        if ok and result is not None:
+            self.result = result
+            self._refresh_results()
+            self.tabs.setCurrentIndex(1)
+        self._bring_to_front()
+        (QMessageBox.information if ok else QMessageBox.warning)(self, APP_NAME, message)
+
+    def _set_busy(self, busy: bool) -> None:
+        for w in (self.run_btn, self.customer, self.date_from, self.date_to, self.output_dir, self.browse_btn,
+                  self.mode_unit, self.mode_consumption, self.lang_combo):
+            w.setEnabled(not busy)
+        self.run_btn.setText(self.t("running") if busy else self.t("run"))
+
+    def closeEvent(self, event) -> None:
+        if self.worker and self.worker.isRunning():
+            if QMessageBox.question(self, APP_NAME, self.t("busy_exit")) != QMessageBox.Yes:
+                event.ignore()
+                return
+        super().closeEvent(event)
+
+
+def main() -> int:
+    app = QApplication(sys.argv)
+    app.setApplicationName(APP_NAME)
+    app.setOrganizationName(APP_ORG)
+    app.setStyle("Fusion")
+    app.setStyleSheet(theme.STYLESHEET)
+    win = MainWindow(demo="--demo" in sys.argv)
+    win.show()
+    return app.exec()

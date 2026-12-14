@@ -1,0 +1,68 @@
+# Auto-Pricelist
+
+Aplicación de escritorio para Windows que genera automáticamente la **tarifa de precios de un cliente de B&R**
+a partir de las referencias que ha comprado en un periodo:
+
+1. **SAP** (VL06 › List Outbound Deliveries): extrae las entregas del cliente y las exporta a Excel.
+2. **Análisis**: agrupa las unidades consumidas por referencia.
+3. **Salesforce**: crea una *Direct Quote* (Price Information) en la cuenta del cliente y abre **IQ**.
+4. **IQ (CAMOS)**: crea la configuración, importa la lista de materiales, calcula precios, exporta y guarda la oferta.
+5. **Tarifa final**: Excel con el logo de B&R y solo Referencia, Descripción y Precio de venta
+   (sin descuentos, precios mínimos ni otros datos internos).
+
+Interfaz en **español / inglés** y dos tipos de tarifa:
+
+| Tipo | Contenido | Orden |
+|---|---|---|
+| Unitaria | Referencia · Descripción · Precio unitario | Alfabético |
+| De consumo | Referencia · Descripción · Unidades · Precio unitario · Precio total + TOTAL | Mayor facturación primero |
+
+## Requisitos
+- Windows 10/11, Python 3.12+.
+- **SAP GUI** abierto con sesión iniciada y *SAP GUI Scripting* habilitado.
+- **Microsoft Edge** y acceso a Salesforce (SSO corporativo).
+- **CAMOS/IQ** instalado y conexión a la red de B&R (VPN).
+- Excel (lo usan SAP e IQ para abrir sus exportaciones).
+
+## Instalación (desarrollo)
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python -m pip install -r requirements.txt
+```
+
+## Uso
+```powershell
+.\.venv\Scripts\python -m auto_pricelist          # modo real
+.\.venv\Scripts\python -m auto_pricelist --demo   # simula los pasos (para revisar la interfaz)
+```
+Introduzca el código de cliente (Sold-To), el periodo, el tipo de tarifa y la carpeta de salida, y pulse
+**Generar tarifa**. Durante los pasos de IQ (2–3 min) no use el ratón ni el teclado.
+
+Resultado:
+```
+<carpeta salida>\Tarifa_<cliente>_<desde>-<hasta>\
+    Tarifa <Nombre cliente> <cliente>.xlsx
+    Archivos auxiliares\   (export SAP, resumen de consumos, export IQ…)
+```
+
+## Documentación
+- [ESPECIFICACIONES.md](./ESPECIFICACIONES.md): especificación técnica detallada (IDs de SAP, selectores de
+  Salesforce, comandos de IQ, formato de los Excel…).
+- [PLAN.md](./PLAN.md): plan de desarrollo y estado de cada paso.
+- [Instrucciones-iniciales.md](./Instrucciones-iniciales.md): requisitos originales.
+
+## Estructura
+```
+auto_pricelist/
+    app.py          interfaz (PySide6) y ejecución en segundo plano
+    pipeline.py     pasos del proceso
+    sap.py          SAP GUI Scripting
+    analysis.py     análisis de consumos
+    browser.py      Edge controlado por CDP
+    salesforce.py   automatización de Salesforce (Playwright)
+    iq.py           automatización de CAMOS/IQ (pywinauto)
+    pricelist.py    Excel de tarifa final
+    i18n.py         textos ES/EN
+    assets/         logo B&R
+style-references/   guía de estilo (colores, logo)
+```

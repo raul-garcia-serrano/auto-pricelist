@@ -1,0 +1,20 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+build/
+dist/
+*.spec
+
+# Pruebas, exploración y salidas (contienen datos reales de clientes)
+salidas_prueba/
+explore/
+*.xlsx
+*.pdf
+
+# Sistema / editores
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
