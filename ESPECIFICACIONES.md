@@ -213,46 +213,61 @@ Overall WM status, Sales Group, Total Weight, Delivery Type, Delivery Priority.
   Price base «Z1 - Reference price list», moneda EUR, Offer type «Price information».
 - Requiere VPN/red B&R.
 
-## 8–9. IQ / importación (VALIDADO)
-Automatización con **pywinauto**. IQ es MFC: muchos controles propios sin nombre accesible. Estrategias validadas:
-(a) controles estándar por etiqueta/posición; (b) **IDs de comando de menú enviados con `WM_COMMAND`**
-(más robusto que hacer clic en menús dibujados a medida); (c) coordenadas relativas al control solo cuando no hay alternativa.
+## 8–9. IQ / importación (VALIDADO salvo el OK del diálogo de importación)
+Automatización con **pywinauto** + mensajes Win32 (`auto_pricelist/iq.py`). IQ es MFC, de **32 bits**.
 
-1. Ventana: proceso `camosWinClient.exe`, título contiene «Offer», clase `Afx:…`.
-2. **Basic info › Quote**: `Edit` en la misma fila que el `Static` «Quote:» (UIA, comparar centro vertical
-   ±8 px) → `set_edit_text("PriceList <nombre cliente> <dd.mm.aaaa>")`. Nombre del cliente = 2.º `Edit` a la derecha de
-   «Price agreement:». Validado: el valor se guarda (aparece en la exportación).
-3. **Pestañas**: `Tab` clase `SysTabControl32`; `TabItem` con textos «Basic info », «Configuration », «Calculation »,
-   «Page View » (llevan espacio final → comparar con `strip()`); `click_input()`.
-4. **Configuration**: en el panel derecho de catálogo, `Text` «Industry solution» → `click_input()` (añade nodo
-   «Industry solution» pos. 1) → `Text` «General configuration» → `click_input()` (añade nodo «B&R-Product» pos. 1.1).
-5. **Import material list**: el árbol izquierdo es `AfxWnd140u` con `control_id 363` (dibujado a medida).
-   Seleccionar «B&R-Product» con clic en `coords=(140, 72)` relativas al árbol (cabecera ~20 px, filas de 20 px,
-   3.ª fila) y enviar `PostMessage(tree.handle, WM_COMMAND, 16465, 0)` → abre el diálogo «Import material list».
-   (Enviar el comando a la ventana principal NO funciona. Menú contextual de referencia: Option, Create alternative,
-   Accept alternative as standard, Delete alternatives, Load device, **Import material list (16465)**,
-   Text-/Price position, Copy, Clip, Paste, Delete, Show Rule Violations.)
-6. Diálogo «Import material list» (Win32): `Edit` id 1855 «Separator» (vacío = tabulador), editor `Scintilla`
-   id 4711 con columnas **Quantity | Material number**, botones OK (12289) / Cancel (12288).
-   Se copia al portapapeles el texto `cantidad<TAB>referencia\r\n…` **sin cabecera**, clic en Scintilla, `Ctrl+V`, OK.
-7. Procesado: ~55 s para 141 líneas. Aparece un aviso de IQ «The material is not permitted to be sold seperately.»
-   (artículos que no se venden por separado) con botón **«Yes (ALL)»** → la app debe pulsarlo siempre (aceptar todo;
-   el ingeniero de ventas elimina después las líneas necesarias). Pendiente: identificar el botón por texto/ID.
-8. Resultado: nodos 1.1.x bajo B&R-Product con Qty, PU, Item status (A0 normal; vistos también B0, C0).
+### Reglas obligatorias (aprendidas, no saltarse)
+- **Nunca** usar funciones de pywinauto que pasen estructuras por memoria remota sobre IQ (`TabControlWrapper.texts()`,
+  `get_tab_rect()`, listas/árboles comunes…): Python es de 64 bits e IQ de 32 → **IQ se cierra (ACCESS_VIOLATION
+  en COMCTL32)**. Solo mensajes sin punteros (`TCM_SETCURFOCUS`, `TCM_GETCURSEL`, `BM_CLICK`, `WM_SETTEXT`,
+  `WM_GETTEXT`, `MN_*`, clics por mensaje…).
+- `descendants(control_id=…)` de pywinauto **ignora** el `control_id` → filtrar a mano (`_find`).
+- Los IDs de comando de los menús de IQ **cambian cada vez que se construye el menú** y los textos son owner-drawn
+  (no legibles). Las opciones se eligen por **posición tras comprobar la estructura del menú**
+  (nº de elementos + posiciones de separadores):
+  | Menú | Cómo se abre | Estructura | Índice |
+  |---|---|---|---|
+  | Nodo B&R-Product | clic derecho por mensaje en el árbol (fila 3) | 17 elementos, separadores 1,5,8,10,15 | 7 = Import material list |
+  | Tabla Calculation | clic derecho por mensaje en una celda | 2 elementos | 1 = Export to Excel |
+  | File (barra propia) | clic izquierdo por mensaje en «File» de la barra (`AfxWnd140u` id 8) | 6 elementos, separadores 1,4 | 2 = Save and Close |
+  Selección: `MN_SELECTITEM` + `MN_BUTTONDOWN` + `MN_BUTTONUP` sobre la ventana `#32768`.
+  Clic «por mensaje» = `PostMessage(WM_RBUTTONDOWN/UP, lParam=(y<<16)|x)` en coordenadas cliente escaladas por DPI;
+  no mueve el ratón y funciona con IQ en segundo plano. Si la estructura no coincide se prueban puntos vecinos.
+- `GetWindowText` no devuelve el contenido de un `Edit` de otro proceso → usar `WM_GETTEXT` (`_edit_text`).
+- IQ solo guarda un campo cuando **pierde el foco**: foco al campo (`AttachThreadInput` + `SetFocus`) →
+  `WM_SETTEXT` → foco a otro control.
+
+### Secuencia
+1. Ventana: proceso `camosWinClient.exe`, título contiene «Offer». Esperar a que responda (`SendMessageTimeout WM_NULL`).
+2. **Basic info › Quote** = `Edit` en la fila del `Static` «Quote:» → «PriceList <nombre cliente> <dd.mm.aaaa>»
+   con la regla del foco. Nombre del cliente = 2.º `Edit` a la derecha de «Price agreement:». VALIDADO.
+3. **Pestañas**: `SysTabControl32` id 14; `SendMessage(TCM_SETCURFOCUS, índice)` (0 Basic info, 1 Configuration,
+   2 Calculation, 3 Page View); se verifica por contenido (árbol id 363 / tabla id 42 / «Quote:» visibles).
+   Respaldo: clic real en la cabecera. VALIDADO.
+4. **Configuration**: `Static` «Industry solution» y luego «General configuration» del catálogo: `STN_CLICKED` al padre,
+   o clic por mensaje, o clic real; verificación: aparece «General configuration» / «Choose configuration title:». VALIDADO.
+   IQ deja la celda Qty del nuevo nodo en edición → enviar Escape al árbol antes del menú.
+5. **Import material list** por menú del nodo (tabla anterior). VALIDADO: el diálogo se abre.
+6. Diálogo «Import material list»: `Edit` «Separator» (vacío = tabulador), `Scintilla` (id 4711), OK / Cancel.
+   Texto `cantidad<TAB>referencia\r\n…` sin cabecera ni líneas vacías.
+   **BLOQUEADO**: con texto pegado por mensaje y OK por mensaje o clic real, IQ responde «Please fill in all fields!»
+   (`#32770`). En la exploración inicial funcionó con clic real en el editor + Ctrl+V real + clic real en OK.
+   Ver «Estado al cierre 14.12» en PLAN.md.
+7. Durante la importación (~40–60 s para 184 líneas): ventana «The material is not permitted to be sold seperately.»
+   con botones **«OK (all)»**, OK, Cancel → pulsar «OK (all)» (`BM_CLICK`). VALIDADO. Pueden aparecer mensajes
+   breves `#32770` que se cierran solos; los que tienen solo «OK» y siguen abiertos > 8 s se aceptan y se registran.
+8. Resultado: nodos 1.1.x bajo B&R-Product.
 
 ## 10. Confirmación de precios
-- Al entrar en **Calculation** IQ tarda ~30 s en calcular (141 líneas). La app pausa y pregunta al usuario si los
-  precios son correctos (diálogo ya implementado en la UI: «Precios correctos, continuar» / «Cancelar proceso»);
-  el usuario puede modificar la oferta en IQ antes de continuar.
+- Al entrar en **Calculation** IQ tarda ~30–80 s en calcular. La app pausa y pregunta al usuario si los
+  precios son correctos («Precios correctos, continuar» / «Cancelar proceso»); el usuario puede modificar la oferta
+  en IQ antes de continuar. VALIDADO.
 
 ## 11. Exportar precios de IQ (VALIDADO)
-- Pestaña Calculation › subpestaña «Calculation table». Tabla = `AfxWnd140u` `control_id 42`.
-- Menú contextual de la tabla: «Maintain volume pricing» (16488, deshabilitado), **«Export to Excel» (16489)**.
-  Se ejecuta con `PostMessage(grid.handle, WM_COMMAND, 16489, 0)`.
-- IQ crea `%TEMP%\Prices_<GUID>.xlsx` y lo abre en Excel → la app lo **copia** a la carpeta del trabajo como
-  `IQ_Precios_<cliente>.xlsx` y cierra ese libro vía COM (sin tocar otros libros del usuario).
-  Detectar el fichero nuevo: `Prices_*.xlsx` en `%TEMP%` con fecha posterior al comando.
-- PDF de la oferta: **pendiente** de explorar (Page View / File).
+- Pestaña Calculation (se abre si no lo está) › tabla `AfxWnd140u` id 42 → menú de la tabla → «Export to Excel».
+- IQ crea `%TEMP%\Prices_<GUID>.xlsx` y lo abre en Excel → la app lo **copia** a «Archivos auxiliares» como
+  `IQ_<cliente>.xlsx` y cierra ese libro vía COM (sin tocar otros libros del usuario).
+- PDF de la oferta: no necesario (decisión del usuario).
 
 ### Formato de la exportación de IQ (hoja «Table»)
 - Filas de metadatos (col A clave, col B valor): Quotation number, Quote, Company, SAP ID, Price base, Currency, Date, Author.
@@ -279,35 +294,31 @@ Automatización con **pywinauto**. IQ es MFC: muchos controles propios sin nombr
 - Referencias con SP = 0,00 € (componentes de configurados, p.ej. 5ACCBC02.0000-000) se **excluyen** de la tarifa
   (decisión del usuario 2026-12-14; `exclude_zero_prices=True`).
 - PDF de la oferta IQ: **no necesario** (decisión del usuario).
-- Al terminar: **guardar la oferta en IQ y cerrar IQ** (VALIDADO): `PostMessage(menubar.handle, WM_COMMAND, 16393, 0)`
-  donde `menubar` = `AfxWnd140u` `control_id 8` de la ventana IQ. IQ guarda, sincroniza con Salesforce y se cierra
-  (el proceso `camosWinClient.exe` termina). Validado: oferta SF <Id oferta SF> → **IQ Quote Number <n? oferta IQ>**,
-  versión 001, estado «Created», nombre «PriceList <Nombre cliente> 14.12.2026».
-  Menú File de IQ (barra propia, sin `GetMenu`): Save 16391 (Ctrl+S), **Save and Close 16393**, Close 16394 (ESC), Exit 16448.
-  Enviar estos IDs a la ventana principal o usar `ID_FILE_SAVE` (57603) NO funciona; Alt+F tampoco abre el menú.
+- Al terminar: **guardar la oferta en IQ y cerrar IQ** (VALIDADO) con el menú File › Save and Close (ver tabla de
+  menús). IQ guarda, sincroniza con Salesforce y el proceso termina. Si IQ muestra «Please fill following fields:»
+  (campo obligatorio vacío, p.ej. «Quote»), la app la cierra, reescribe el nombre y reintenta una vez.
   La página de la oferta en SF tiene botón «Edit IQ Quote» (reabrir IQ en el futuro).
 
 ## Estrategia de robustez (sin coordenadas fijas)
 Preocupación del usuario: distribución de pantalla distinta / ventana minimizada. Reglas para la app final:
 - **SAP**: solo IDs de SAP GUI Scripting (`findById`), nunca posiciones. Funciona aunque SAP esté minimizado.
 - **Salesforce**: solo selectores DOM por rol/nombre/atributo (`name=Price_Agreement`, `get_by_role(...)`).
-  Independiente de tamaño de ventana.
+  Tras cada selección esperar ~0,8 s (el formulario recarga campos); «Create Quote» se reintenta (hasta 3 veces)
+  verificando los valores hasta que aparece «Open IQ». Tras «Open IQ» se cierra la pestaña `about:blank`.
 - **Aviso de Edge** «Open camosCRMstart»: botón localizado por nombre en el árbol UIA (`click_input` sobre el elemento
   encontrado; su posición se calcula en cada ejecución). Requiere ventana restaurada.
-- **IQ**:
-  - Comandos por **ID de menú vía `WM_COMMAND`** (Import material list 16465 → árbol id 363; Export to Excel
-    16489 → tabla id 42; Save and Close 16393 → barra de menú id 8). No dependen de posición ni de que la ventana sea visible.
-  - Campos de texto por etiqueta (`Edit` alineado con el `Static`) + `set_edit_text` (no requiere foco).
-  - Pestañas y enlaces del catálogo («Industry solution», «General configuration»): `click_input()` sobre el elemento
-    encontrado por texto (posición calculada en tiempo real). `TabItem.select()` NO sirve (cambia la cabecera pero IQ
-    no carga el contenido). Antes de cada clic: `ShowWindow(SW_RESTORE)` + `set_focus()` (validado tras minimizar IQ).
-  - Selección del nodo «B&R-Product»: **no hacer clic en el árbol**; IQ deja seleccionado automáticamente el nodo
-    recién creado tras «General configuration» → enviar 16465 inmediatamente. La navegación con teclado por el árbol
-    NO es fiable (salta nodos) y el diálogo de importación se abre con cualquier nodo seleccionado → tras importar,
-    **verificar** que las posiciones son `1.1.x` en la exportación (si no, error).
-  - Diálogos (Import material list, Yes (ALL)): controles Win32 por texto/ID (OK 12289, Scintilla 4711).
-- Usar `click_input` solo con la ventana en primer plano; la app avisará al usuario de no usar ratón/teclado
-  durante los pasos de IQ (~2–3 min).
+- **IQ**: ver «Reglas obligatorias» en la sección 8–9. Todo por mensajes Win32 verificando el efecto; clic real solo
+  como último recurso y sobre el elemento encontrado en tiempo de ejecución.
+- La app avisa al usuario de no usar ratón/teclado durante los pasos de IQ.
+
+## Herramientas de prueba
+- `Auto-Pricelist.bat`: doble clic; crea `.venv` e instala `requirements.txt` la primera vez; lanza sin consola.
+- `Auto-Pricelist (depuracion).bat`: consola visible + `--dev`: selector «Empezar en el paso». Al reanudar se reutilizan
+  los ficheros de «Archivos auxiliares» de la carpeta del trabajo (mismo cliente/periodo/carpeta de salida) y, en los
+  pasos de IQ, la app se engancha a la oferta IQ ya abierta (`IQ.attach_existing`).
+  (No reanudar en «Importación en IQ» si la oferta ya tiene un B&R-Product: crearía otro.)
+- Registro de cada ejecución: `%LOCALAPPDATA%\B&R Industrial Automation\Auto-Pricelist\logs\<fecha>_<cliente>.log`.
+- Si un fichero auxiliar informativo está abierto en Excel, se avisa y se continúa.
 
 ## Opciones futuras de la interfaz (pedidas por el usuario)
 - ~~Tipo de tarifa unitaria / consumo~~ → IMPLEMENTADO (ver sección 1).

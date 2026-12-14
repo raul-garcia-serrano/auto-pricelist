@@ -77,6 +77,7 @@ class Salesforce:
             matches = [o for o in options if rule(o)]
             if len(matches) == 1:
                 select.select_option(label=matches[0])
+                self.page.wait_for_timeout(800)
                 return matches[0]
             if len(matches) > 1:
                 options = matches
@@ -85,6 +86,7 @@ class Salesforce:
         if not chosen:
             raise SalesforceError(cancelled)
         select.select_option(label=chosen)
+        self.page.wait_for_timeout(800)
         return chosen
 
     def create_direct_quote(self, customer: str, choose: Chooser, texts: dict[str, str]) -> None:
@@ -97,14 +99,59 @@ class Salesforce:
         self._pick("OEM_Partner_Business",
                    preferred=lambda o: tag in o and "ES" in o, fallback=lambda o: tag in o,
                    choose=choose, title=texts["oem_title"], text=texts["oem_text"], cancelled=texts["cancelled"])
-        page.locator("select[name=Quote_Type]:visible").select_option(label=QUOTE_TYPE)
-        page.get_by_role("button", name="Create Quote").click()
-        page.get_by_role("button", name="Open IQ").wait_for(timeout=90_000)
+        self._select("Quote_Type", QUOTE_TYPE)
+        self._submit_quote()
+
+    def _selected(self, select_name: str) -> str:
+        return self.page.locator(f"select[name={select_name}]:visible").evaluate(
+            "e => e.selectedIndex >= 0 ? e.options[e.selectedIndex].text.trim() : ''")
+
+    def _select(self, select_name: str, label: str) -> None:
+        self.page.locator(f"select[name={select_name}]:visible").select_option(label=label)
+        self.page.wait_for_timeout(800)  # the form reloads dependent fields after each change
+
+    def _submit_quote(self, attempts: int = 3) -> None:
+        """Click «Create Quote» until the popup switches to «Open IQ».
+
+        The first click is sometimes swallowed while the form is still re-rendering after the selects.
+        """
+        page = self.page
+        expected = {name: self._selected(name) for name in ("Price_Agreement", "OEM_Partner_Business", "Quote_Type")}
+        open_iq = page.get_by_role("button", name="Open IQ")
+        for _ in range(attempts):
+            page.wait_for_timeout(1500)
+            if open_iq.count():
+                return
+            for name, label in expected.items():
+                if label and self._selected(name) != label:
+                    self._select(name, label)
+            create = page.get_by_role("button", name="Create Quote")
+            if create.count() == 0:
+                break
+            create.first.click()
+            try:
+                open_iq.wait_for(timeout=30_000)
+                return
+            except Exception:
+                errors = page.locator(".slds-has-error, .slds-form-element__help, [role=alert]")
+                if errors.count():
+                    message = " / ".join(t.strip() for t in errors.all_inner_texts() if t.strip())
+                    if message:
+                        raise SalesforceError(f"Salesforce: {message}")
+        open_iq.wait_for(timeout=60_000)
 
     def open_iq(self, timeout: float = 30) -> None:
         """Press «Open IQ» and accept Edge's external-protocol prompt for camosCRMstart."""
         self.page.get_by_role("button", name="Open IQ").click()
         accept_protocol_prompt(timeout)
+        # «Open IQ» leaves an empty about:blank tab behind; close it so Salesforce stays in front.
+        for p in list(self.page.context.pages):
+            if p is not self.page and p.url in ("about:blank", ""):
+                try:
+                    p.close()
+                except Exception:
+                    pass
+        self.page.bring_to_front()
 
 
 def accept_protocol_prompt(timeout: float = 30) -> None:

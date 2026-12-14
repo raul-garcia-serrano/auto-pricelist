@@ -102,10 +102,13 @@ def analyze(ctx: JobContext) -> None:
     if summary.empty:
         raise RuntimeError(ctx.t("err_no_deliveries"))
     aux = aux_dir(ctx)
-    analysis.write_consumption_workbook(raw, summary, aux / f"{ctx.t('consumption_sheet_summary')}_{p.customer}.xlsx",
-                                        p.lang)
+    summary_file = aux / f"{ctx.t('consumption_sheet_summary')}_{p.customer}.xlsx"
+    try:
+        analysis.write_consumption_workbook(raw, summary, summary_file, p.lang)
+    except PermissionError:
+        ctx.log(ctx.t("log_file_skipped", name=summary_file.name))
     import_text = analysis.iq_import_text(summary, p.mode)
-    (aux / f"IQ_import_{p.customer}.txt").write_text(import_text, encoding="utf-8")
+    (aux / f"IQ_import_{p.customer}.txt").write_text(import_text, encoding="utf-8", newline="")
     ctx.data.update(summary=summary, import_text=import_text, customer_name=analysis.customer_name(raw))
     ctx.log(ctx.t("log_summary", refs=len(summary), units=int(summary[analysis.UNITS].sum())))
 
@@ -140,7 +143,7 @@ def sf_quote(ctx: JobContext) -> None:
 def iq_import(ctx: JobContext) -> None:
     from auto_pricelist.iq import IQ
     ctx.log(ctx.t("log_iq_wait"))
-    app = IQ.wait_for_new(ctx.data["iq_pids_before"])
+    app = ctx.data.get("iq") or IQ.wait_for_new(ctx.data["iq_pids_before"])
     ctx.data["iq"] = app
     app.open_tab("Basic info")
     name = app.customer_name() or ctx.data.get("customer_name", "")
@@ -215,6 +218,35 @@ def cleanup(ctx: JobContext) -> None:
         sf.close()
 
 
+def step_index(key: str) -> int:
+    return [s.key for s in STEPS].index(key)
+
+
+def prepare_resume(ctx: JobContext, start: int) -> None:
+    """Debug mode: rebuild the context needed to start at step `start`, reusing the job folder files."""
+    if start <= 0:
+        return
+    p = ctx.params
+    ctx.log(ctx.t("log_resume", step=ctx.t("step_" + STEPS[start].key), folder=job_dir(ctx)))
+    if start == step_index("sap_extract"):
+        sap_connect(ctx)
+        return
+
+    def need(path: Path) -> Path:
+        if not path.exists():
+            raise RuntimeError(ctx.t("err_resume_missing", name=path))
+        return path
+
+    ctx.data["sap_export"] = need(aux_dir(ctx) / f"SAP_VL06_{p.customer}.xlsx")
+    if start > step_index("analyze"):
+        analyze(ctx)
+    if step_index("iq_import") <= start <= step_index("iq_export"):
+        from auto_pricelist.iq import IQ
+        ctx.data["iq"] = IQ.attach_existing()
+    if start > step_index("iq_export"):
+        ctx.data["iq_export"] = need(aux_dir(ctx) / f"IQ_{p.customer}.xlsx")
+
+
 # ---------- demo ----------
 def demo_steps() -> list[Step]:
     def make(key: str) -> Step:
@@ -250,4 +282,4 @@ def _demo_result(ctx: JobContext) -> None:
 
 
 __all__ = ["JobParams", "JobContext", "JobResult", "Step", "STEPS", "Cancelled", "cleanup", "demo_steps",
-           "MODE_UNIT", "MODE_CONSUMPTION"]
+           "prepare_resume", "MODE_UNIT", "MODE_CONSUMPTION"]

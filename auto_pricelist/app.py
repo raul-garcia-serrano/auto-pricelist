@@ -21,7 +21,8 @@ from PySide6.QtWidgets import (
 from auto_pricelist import APP_NAME, APP_ORG, APP_VERSION, theme
 from auto_pricelist.config import MODE_CONSUMPTION, MODE_UNIT
 from auto_pricelist.i18n import DEFAULT_LANG, LANGUAGES, tr
-from auto_pricelist.pipeline import STEPS, Cancelled, JobContext, JobParams, JobResult, Step, cleanup, demo_steps
+from auto_pricelist.pipeline import (STEPS, Cancelled, JobContext, JobParams, JobResult, Step, cleanup,
+                                     demo_steps, prepare_resume)
 from auto_pricelist.pricelist import DESC, PRICE, REF, TOTAL, UNITS
 from auto_pricelist.resources import asset_path
 
@@ -151,9 +152,9 @@ class Worker(QThread):
     choose_request = Signal(str, str, list)
     finished_job = Signal(bool, str, object)
 
-    def __init__(self, params: JobParams, steps: list[Step]):
+    def __init__(self, params: JobParams, steps: list[Step], start: int = 0):
         super().__init__()
-        self.params, self.steps = params, steps
+        self.params, self.steps, self.start = params, steps, start
         self._answer = None
         self._answered = threading.Event()
 
@@ -174,7 +175,18 @@ class Worker(QThread):
                          lambda title, text: bool(self._ask(self.confirm_request, title, text)),
                          lambda title, text, options: self._ask(self.choose_request, title, text, options))
         try:
+            if self.start:
+                try:
+                    prepare_resume(ctx, self.start)
+                except Exception as exc:
+                    self.log.emit(traceback.format_exc())
+                    self.step_changed.emit(self.start, "error")
+                    self.finished_job.emit(False, str(exc), None)
+                    return
             for i, step in enumerate(self.steps):
+                if i < self.start:
+                    self.step_changed.emit(i, "done")
+                    continue
                 self.step_changed.emit(i, "running")
                 try:
                     step.run(ctx)
@@ -196,9 +208,11 @@ class Worker(QThread):
 
 # ---------------------------------------------------------------- main window
 class MainWindow(QMainWindow):
-    def __init__(self, demo: bool = False):
+    def __init__(self, demo: bool = False, dev: bool = False):
         super().__init__()
         self.demo = demo
+        self.dev = dev
+        self.log_path: Path | None = None
         self.worker: Worker | None = None
         self.result: JobResult | None = None
         self.settings = QSettings(APP_ORG, APP_NAME)
@@ -350,6 +364,15 @@ class MainWindow(QMainWindow):
         lay.addLayout(row)
 
         lay.addStretch()
+        self.lbl_start = QLabel(objectName="FieldLabel")
+        self.start_combo = QComboBox(objectName="LangCombo")
+        for i in range(len(STEPS)):
+            self.start_combo.addItem("", i)
+        for w in (self.lbl_start, self.start_combo):
+            w.setVisible(self.dev)
+            lay.addWidget(w)
+        if self.dev:
+            lay.addSpacing(8)
         self.run_btn = QPushButton(objectName="Primary")
         self.run_btn.setCursor(Qt.PointingHandCursor)
         self.run_btn.clicked.connect(self._start)
@@ -472,6 +495,9 @@ class MainWindow(QMainWindow):
         self.lbl_log.setText(t("log").upper())
         for r in self.rows:
             r.retranslate(self.lang)
+        self.lbl_start.setText(t("dev_start").upper())
+        for i, s in enumerate(STEPS):
+            self.start_combo.setItemText(i, f"{i + 1}. {t('step_' + s.key)}")
         self.res_title.setText(t("tab_results"))
         self.res_empty.setText(t("res_empty"))
         self.search.setPlaceholderText(t("res_search"))
@@ -479,7 +505,7 @@ class MainWindow(QMainWindow):
         self.res_open_dir.setText(t("open_folder"))
         self._refresh_results()
         if not busy:
-            self.statusBar().showMessage(t("demo") if self.demo else t("ready"))
+            self.statusBar().showMessage(t("demo") if self.demo else (t("dev_mode") if self.dev else t("ready")))
 
     # ---------- results ----------
     def _refresh_results(self) -> None:
@@ -529,7 +555,22 @@ class MainWindow(QMainWindow):
         QDesktopServices.openUrl(QUrl.fromLocalFile(self.output_dir.text()))
 
     def _append_log(self, text: str) -> None:
-        self.log.appendPlainText(f"{datetime.now():%H:%M:%S}  {text}")
+        line = f"{datetime.now():%H:%M:%S}  {text}"
+        self.log.appendPlainText(line)
+        if self.log_path:
+            try:
+                with self.log_path.open("a", encoding="utf-8") as f:
+                    f.write(line + "\n")
+            except OSError:
+                pass
+
+    def _new_log_file(self, customer: str) -> None:
+        folder = Path(QStandardPaths.writableLocation(QStandardPaths.AppLocalDataLocation)) / "logs"
+        try:
+            folder.mkdir(parents=True, exist_ok=True)
+            self.log_path = folder / f"{datetime.now():%Y%m%d_%H%M%S}_{customer}.log"
+        except OSError:
+            self.log_path = None
 
     def _mode(self) -> str:
         return self.mode_group.checkedButton().property("mode")
@@ -568,11 +609,15 @@ class MainWindow(QMainWindow):
             r.set_state("pending")
         self.progress.setValue(0)
         self.log.clear()
+        self._new_log_file(params.customer)
+        if self.log_path:
+            self._append_log(self.t("log_file", path=self.log_path))
         mode_name = self.t("mode_consumption" if params.mode == MODE_CONSUMPTION else "mode_unit")
         self._append_log(self.t("log_job", customer=params.customer, d_from=f"{params.date_from:%d.%m.%Y}",
                                 d_to=f"{params.date_to:%d.%m.%Y}", mode=mode_name.lower(), out=params.output_dir))
 
-        self.worker = Worker(params, demo_steps() if self.demo else STEPS)
+        start = self.start_combo.currentData() if self.dev else 0
+        self.worker = Worker(params, demo_steps() if self.demo else STEPS, start)
         self.worker.step_changed.connect(self._on_step)
         self.worker.log.connect(self._append_log)
         self.worker.confirm_request.connect(self._on_confirm)
@@ -626,7 +671,7 @@ class MainWindow(QMainWindow):
 
     def _set_busy(self, busy: bool) -> None:
         for w in (self.run_btn, self.customer, self.date_from, self.date_to, self.output_dir, self.browse_btn,
-                  self.mode_unit, self.mode_consumption, self.lang_combo):
+                  self.mode_unit, self.mode_consumption, self.lang_combo, self.start_combo):
             w.setEnabled(not busy)
         self.run_btn.setText(self.t("running") if busy else self.t("run"))
 
@@ -644,6 +689,6 @@ def main() -> int:
     app.setOrganizationName(APP_ORG)
     app.setStyle("Fusion")
     app.setStyleSheet(theme.STYLESHEET)
-    win = MainWindow(demo="--demo" in sys.argv)
+    win = MainWindow(demo="--demo" in sys.argv, dev="--dev" in sys.argv)
     win.show()
     return app.exec()

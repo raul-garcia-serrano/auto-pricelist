@@ -31,8 +31,14 @@ python -m venv .venv
 ```
 
 ## Uso
+- **Doble clic en `Auto-Pricelist.bat`** (la primera vez prepara el entorno automáticamente).
+- **`Auto-Pricelist (depuracion).bat`**: consola visible y selector «Empezar en el paso» para repetir solo una parte
+  del proceso. Registros en `%LOCALAPPDATA%\B&R Industrial Automation\Auto-Pricelist\logs`.
+
+O desde un terminal:
 ```powershell
 .\.venv\Scripts\python -m auto_pricelist          # modo real
+.\.venv\Scripts\python -m auto_pricelist --dev    # modo depuración
 .\.venv\Scripts\python -m auto_pricelist --demo   # simula los pasos (para revisar la interfaz)
 ```
 Introduzca el código de cliente (Sold-To), el periodo, el tipo de tarifa y la carpeta de salida, y pulse
