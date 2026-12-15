@@ -414,5 +414,16 @@ Preocupación del usuario: distribución de pantalla distinta / ventana minimiza
 | `i18n.py`, `config.py`, `theme.py`, `resources.py` | Textos, constantes, estilos, recursos |
 Dependencias: `requirements.txt` (PySide6, openpyxl, pandas, pywin32, playwright, pywinauto, psutil).
 
-## 16. Empaquetado y distribución
-_(pendiente)_
+## 16. Empaquetado y distribución (VALIDADO)
+- **PyInstaller** (modo carpeta, sin consola): `packaging/auto_pricelist.spec` + `packaging/entry.py`.
+  Incluye `auto_pricelist/assets` y el driver de Playwright (`playwright/driver`, Node.js propio, ~109 MB); no se
+  descargan navegadores (se usa el Edge del usuario). Icono `app-icon.ico` y recurso de versión (empresa, producto,
+  versión) en el `.exe`.
+- **Inno Setup 7** (`packaging/installer.iss`): instalación por usuario (`PrivilegesRequired=lowest`) en
+  `{localappdata}\Programs\Auto-Pricelist`; accesos en Inicio (normal y «depuración» con `--dev`), escritorio
+  opcional, español/inglés; los accesos llevan `AppUserModelID=BR.AutoPricelist` (icono correcto en la barra).
+  Al actualizar se borra `{app}\_internal` y se cierran instancias abiertas.
+- `packaging/build.ps1`: entorno de compilación en `%LOCALAPPDATA%\Auto-Pricelist-build` (venv propio, se reutiliza),
+  **fuera de OneDrive** (compilar allí tardaba > 25 min por la sincronización/antivirus; local ≈ 5–10 min).
+  Salida: `dist\installer\Auto-Pricelist-Setup-<APP_VERSION>.exe` (~77 MB). `dist/` y `build/` no se suben a git.
+- En la versión congelada, el comando de relanzar y el icono de la barra apuntan al propio `.exe`.

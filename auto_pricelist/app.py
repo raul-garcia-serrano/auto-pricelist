@@ -830,11 +830,15 @@ def _set_taskbar_identity(hwnd: int) -> None:
 
     VT_LPWSTR = 31
     fmtid = GUID.of("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3")  # PKEY_AppUserModel_*
-    command = f'"{Path(sys.executable).with_name("pythonw.exe")}" -m auto_pricelist'
+    if getattr(sys, "frozen", False):  # installed .exe: relaunch itself, icon embedded in the exe
+        command, icon = f'"{sys.executable}"', f"{sys.executable},0"
+    else:
+        command = f'"{Path(sys.executable).with_name("pythonw.exe")}" -m auto_pricelist'
+        icon = f"{Path(asset_path('app-icon.ico')).resolve()},0"
     values = [(5, APP_USER_MODEL_ID),                                            # ID
               (2, command),                                                      # RelaunchCommand
               (4, APP_NAME),                                                     # RelaunchDisplayNameResource
-              (3, f"{Path(asset_path('app-icon.ico')).resolve()},0")]            # RelaunchIconResource
+              (3, icon)]                                                         # RelaunchIconResource
     try:
         store = ctypes.c_void_p()
         iid = GUID.of("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99")  # IID_IPropertyStore

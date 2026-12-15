@@ -24,6 +24,20 @@ Interfaz en **español / inglés** y dos tipos de tarifa:
 - **CAMOS/IQ** instalado y conexión a la red de B&R (VPN).
 - Excel (lo usan SAP e IQ para abrir sus exportaciones).
 
+## Instalación (usuarios)
+Ejecutar `Auto-Pricelist-Setup-<versión>.exe`. Se instala **por usuario, sin permisos de administrador**
+(`%LOCALAPPDATA%\Programs\Auto-Pricelist`), con accesos en el menú Inicio («Auto-Pricelist» y «Auto-Pricelist
+(depuración)»), escritorio opcional y desinstalación desde *Configuración › Aplicaciones*.
+
+## Generar el instalador (desarrollo)
+```powershell
+powershell -ExecutionPolicy Bypass -File packaging\build.ps1
+```
+Requiere [Inno Setup](https://jrsoftware.org/isinfo.php) 6/7 (instalable por usuario). El script crea un entorno de
+compilación en `%LOCALAPPDATA%\Auto-Pricelist-build` (fuera de OneDrive: compilar en carpetas sincronizadas es muy
+lento), empaqueta con PyInstaller y genera `dist\installer\Auto-Pricelist-Setup-<versión>.exe`.
+La versión se toma de `APP_VERSION` en `auto_pricelist/__init__.py`.
+
 ## Instalación (desarrollo)
 ```powershell
 python -m venv .venv
