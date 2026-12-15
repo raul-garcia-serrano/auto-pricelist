@@ -804,20 +804,58 @@ def main() -> int:
 
 def _set_taskbar_identity(hwnd: int) -> None:
     """Give the taskbar button our icon. Windows 11 ignores the window icon for an explicit AppUserModelID
-    without a shortcut and shows a generic one, unless the window declares its relaunch icon."""
-    try:
-        from win32comext.propsys import propsys, pscon
+    without a shortcut and shows a generic one, unless the window declares its relaunch icon.
 
-        store = propsys.SHGetPropertyStoreForWindow(hwnd, propsys.IID_IPropertyStore)
-        command = f'"{Path(sys.executable).with_name("pythonw.exe")}" -m auto_pricelist'
-        values = {
-            pscon.PKEY_AppUserModel_ID: APP_USER_MODEL_ID,
-            pscon.PKEY_AppUserModel_RelaunchCommand: command,
-            pscon.PKEY_AppUserModel_RelaunchDisplayNameResource: APP_NAME,
-            pscon.PKEY_AppUserModel_RelaunchIconResource: f"{Path(asset_path('app-icon.ico')).resolve()},0",
-        }
-        for key, value in values.items():
-            store.SetValue(key, propsys.PROPVARIANTType(value))
-        store.Commit()
+    Plain ctypes on purpose: pywin32's propsys.SHGetPropertyStoreForWindow crashed the process
+    (access violation, not catchable) on Python 3.14.
+    """
+    import ctypes
+    import uuid
+    from ctypes import wintypes
+
+    class GUID(ctypes.Structure):
+        _fields_ = [("Data1", wintypes.DWORD), ("Data2", wintypes.WORD), ("Data3", wintypes.WORD),
+                    ("Data4", ctypes.c_ubyte * 8)]
+
+        @classmethod
+        def of(cls, text: str) -> "GUID":
+            return cls.from_buffer_copy(uuid.UUID(text).bytes_le)
+
+    class PROPERTYKEY(ctypes.Structure):
+        _fields_ = [("fmtid", GUID), ("pid", wintypes.DWORD)]
+
+    class PROPVARIANT(ctypes.Structure):
+        _fields_ = [("vt", ctypes.c_ushort), ("r1", ctypes.c_ushort), ("r2", ctypes.c_ushort),
+                    ("r3", ctypes.c_ushort), ("pwszVal", ctypes.c_wchar_p), ("pad", ctypes.c_void_p)]
+
+    VT_LPWSTR = 31
+    fmtid = GUID.of("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3")  # PKEY_AppUserModel_*
+    command = f'"{Path(sys.executable).with_name("pythonw.exe")}" -m auto_pricelist'
+    values = [(5, APP_USER_MODEL_ID),                                            # ID
+              (2, command),                                                      # RelaunchCommand
+              (4, APP_NAME),                                                     # RelaunchDisplayNameResource
+              (3, f"{Path(asset_path('app-icon.ico')).resolve()},0")]            # RelaunchIconResource
+    try:
+        store = ctypes.c_void_p()
+        iid = GUID.of("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99")  # IID_IPropertyStore
+        shell32 = ctypes.windll.shell32
+        shell32.SHGetPropertyStoreForWindow.argtypes = [wintypes.HWND, ctypes.POINTER(GUID),
+                                                        ctypes.POINTER(ctypes.c_void_p)]
+        if shell32.SHGetPropertyStoreForWindow(hwnd, ctypes.byref(iid), ctypes.byref(store)) != 0 or not store:
+            return
+        vtable = ctypes.cast(ctypes.cast(store, ctypes.POINTER(ctypes.c_void_p))[0],
+                             ctypes.POINTER(ctypes.c_void_p))
+        set_value = ctypes.WINFUNCTYPE(ctypes.HRESULT, ctypes.c_void_p, ctypes.POINTER(PROPERTYKEY),
+                                       ctypes.POINTER(PROPVARIANT))(vtable[6])
+        commit = ctypes.WINFUNCTYPE(ctypes.HRESULT, ctypes.c_void_p)(vtable[7])
+        release = ctypes.WINFUNCTYPE(ctypes.c_ulong, ctypes.c_void_p)(vtable[2])
+        try:
+            for pid, text in values:
+                key = PROPERTYKEY(fmtid, pid)
+                value = PROPVARIANT(vt=VT_LPWSTR, pwszVal=text)
+                set_value(store, ctypes.byref(key), ctypes.byref(value))
+            commit(store)
+        finally:
+            release(store)
     except Exception:
         pass  # cosmetic only
