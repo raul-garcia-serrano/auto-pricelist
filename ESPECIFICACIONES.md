@@ -27,6 +27,16 @@ de las referencias compradas por el cliente en ese periodo (SAP VL06) y los prec
 - Estilo: minimalista, mucho espacio en blanco, acentos naranja finos (líneas, flechas, números).
 - Logo: `assets/logo-bnr.svg` (B&R, naranja `#F80` + negro).
 
+### Icono de la aplicación (VALIDADO)
+- Elegido por el usuario entre 12 propuestas: «Hoja de tarifa con esquina doblada» — hoja blanca con esquina
+  doblada sobre cuadrado redondeado gris oscuro `#212121`, marca B&R (letras + barra naranja, sin el lema) en la
+  cabecera, filas grises con importes naranjas y sello «€» naranja.
+- Ficheros: `assets/app-icon.svg` (fuente) y `assets/app-icon.ico` (16, 24, 32, 48, 64, 128, 256 px; también para
+  el `.exe`). Se usa en `QApplication.setWindowIcon` y en la ventana principal.
+- `SetCurrentProcessExplicitAppUserModelID("BR.AutoPricelist")` antes de crear la app: sin esto Windows agrupa la
+  ventana bajo `pythonw.exe` y la barra de tareas muestra el icono de Python.
+- La cabecera de la app sigue mostrando el logo B&R completo.
+
 ### Ventana principal (VALIDADA)
 Implementación: `auto_pricelist/app.py`, estilos en `auto_pricelist/theme.py` (QSS), PySide6 estilo Fusion.
 - **Cabecera** blanca 96 px, borde inferior naranja 3 px: logo SVG (64 px alto, `QSvgWidget`), separador

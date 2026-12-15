@@ -218,7 +218,7 @@ class MainWindow(QMainWindow):
             self.lang = DEFAULT_LANG
 
         self.setWindowTitle(f"{APP_NAME} · B&R")
-        self.setWindowIcon(QIcon(asset_path("logo-bnr.svg")))
+        self.setWindowIcon(QIcon(asset_path("app-icon.ico")))
         self.setMinimumSize(1060, 640)
         screen = QApplication.primaryScreen().availableGeometry()
         self.resize(min(1120, screen.width() - 40), min(860, screen.height() - 40))
@@ -736,7 +736,14 @@ class MainWindow(QMainWindow):
 
 
 def main() -> int:
+    # Own taskbar identity: otherwise Windows groups the window under pythonw.exe and shows the Python icon.
+    try:
+        import ctypes
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("BR.AutoPricelist")
+    except Exception:
+        pass
     app = QApplication(sys.argv)
+    app.setWindowIcon(QIcon(asset_path("app-icon.ico")))
     app.setApplicationName(APP_NAME)
     app.setOrganizationName(APP_ORG)
     app.setStyle("Fusion")

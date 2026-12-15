@@ -69,6 +69,6 @@ auto_pricelist/
     iq.py           automatización de CAMOS/IQ (pywinauto)
     pricelist.py    Excel de tarifa final
     i18n.py         textos ES/EN
-    assets/         logo B&R
+    assets/         logo B&R e icono de la aplicación (app-icon.svg / .ico)
 style-references/   guía de estilo (colores, logo)
 ```
