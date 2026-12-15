@@ -112,7 +112,10 @@ Nombre del cliente = «Name of sold-to party» del export SAP; caracteres no vá
 
 ## 3. Extracción VL06 (VALIDADA)
 Secuencia (IDs de SAP GUI Scripting):
-1. `session.StartTransaction("VL06")` → Delivery Monitor (programa `WS_DELIVERY_MONITOR`).
+1. Abrir VL06 escribiendo `/nVL06` en el campo de comando (`wnd[0]/tbar[0]/okcd`) + Enter, tras cerrar con F12
+   cualquier ventana emergente; verificar que existe `wnd[0]/usr/btnBUTTON6` (hasta 3 intentos). Con
+   `StartTransaction` hubo un fallo ocasional («control could not be found») → `sap.py::_open_transaction`.
+   Pantalla: Delivery Monitor (programa `WS_DELIVERY_MONITOR`).
 2. `wnd[0]/usr/btnBUTTON6` («List Outbound Deliveries») → programa `WS_MONITOR_OUTB_DEL_FREE`, dynpro 1000.
 3. Filtros:
    | Campo | ID | Valor |
@@ -171,6 +174,8 @@ Overall WM status, Sales Group, Total Weight, Delivery Type, Delivery Priority.
 - No es posible engancharse al Edge normal del usuario (no tiene puerto de depuración y Edge lo bloquea en
   el perfil por defecto). El perfil propio inicia sesión con **SSO automáticamente** (validado), sin login manual.
 - URL base: `https://br-automation.lightning.force.com/` (configurable).
+- Sesión caducada: Salesforce muestra `…my.salesforce.com` «Login» con el botón **«Log in with B&R Single Sign-on
+  (SSO)»** → la app lo pulsa y espera a Lightning (máx. 4 min, aviso en el registro por si el SSO pide algo).
 
 ### Localizar la cuenta
 1. Botón de búsqueda global: `get_by_role("button", name="Search")` → `get_by_role("searchbox")`, escribir el
@@ -213,7 +218,7 @@ Overall WM status, Sales Group, Total Weight, Delivery Type, Delivery Priority.
   Price base «Z1 - Reference price list», moneda EUR, Offer type «Price information».
 - Requiere VPN/red B&R.
 
-## 8–9. IQ / importación (VALIDADO salvo el OK del diálogo de importación)
+## 8–9. IQ / importación (VALIDADO)
 Automatización con **pywinauto** + mensajes Win32 (`auto_pricelist/iq.py`). IQ es MFC, de **32 bits**.
 
 ### Reglas obligatorias (aprendidas, no saltarse)
@@ -234,13 +239,16 @@ Automatización con **pywinauto** + mensajes Win32 (`auto_pricelist/iq.py`). IQ 
   Clic «por mensaje» = `PostMessage(WM_RBUTTONDOWN/UP, lParam=(y<<16)|x)` en coordenadas cliente escaladas por DPI;
   no mueve el ratón y funciona con IQ en segundo plano. Si la estructura no coincide se prueban puntos vecinos.
 - `GetWindowText` no devuelve el contenido de un `Edit` de otro proceso → usar `WM_GETTEXT` (`_edit_text`).
-- IQ solo guarda un campo cuando **pierde el foco**: foco al campo (`AttachThreadInput` + `SetFocus`) →
-  `WM_SETTEXT` → foco a otro control.
+- **Excepción validada (entrada real):** IQ solo registra lo que se introduce con teclado/ratón reales en
+  (a) el campo «Quote» y (b) el diálogo «Import material list». Con mensajes (`WM_SETTEXT`, `SCI_PASTE`, `BM_CLICK`,
+  `SetFocus`…) el texto se ve pero IQ lo ignora. En esos dos puntos: traer IQ al frente (verificar
+  `GetForegroundWindow`), `click_input()` sobre el control encontrado en tiempo de ejecución, `type_keys` y clic real.
 
 ### Secuencia
 1. Ventana: proceso `camosWinClient.exe`, título contiene «Offer». Esperar a que responda (`SendMessageTimeout WM_NULL`).
 2. **Basic info › Quote** = `Edit` en la fila del `Static` «Quote:» → «PriceList <nombre cliente> <dd.mm.aaaa>»
-   con la regla del foco. Nombre del cliente = 2.º `Edit` a la derecha de «Price agreement:». VALIDADO.
+   escrito con teclado real (clic en el campo, Ctrl+A, Supr, texto con caracteres especiales escapados, Tab) y
+   verificado con `WM_GETTEXT`. Nombre del cliente = 2.º `Edit` a la derecha de «Price agreement:». VALIDADO.
 3. **Pestañas**: `SysTabControl32` id 14; `SendMessage(TCM_SETCURFOCUS, índice)` (0 Basic info, 1 Configuration,
    2 Calculation, 3 Page View); se verifica por contenido (árbol id 363 / tabla id 42 / «Quote:» visibles).
    Respaldo: clic real en la cabecera. VALIDADO.
@@ -249,13 +257,15 @@ Automatización con **pywinauto** + mensajes Win32 (`auto_pricelist/iq.py`). IQ 
    IQ deja la celda Qty del nuevo nodo en edición → enviar Escape al árbol antes del menú.
 5. **Import material list** por menú del nodo (tabla anterior). VALIDADO: el diálogo se abre.
 6. Diálogo «Import material list»: `Edit` «Separator» (vacío = tabulador), `Scintilla` (id 4711), OK / Cancel.
-   Texto `cantidad<TAB>referencia\r\n…` sin cabecera ni líneas vacías.
-   **BLOQUEADO**: con texto pegado por mensaje y OK por mensaje o clic real, IQ responde «Please fill in all fields!»
-   (`#32770`). En la exploración inicial funcionó con clic real en el editor + Ctrl+V real + clic real en OK.
-   Ver «Estado al cierre 14.12» en PLAN.md.
-7. Durante la importación (~40–60 s para 184 líneas): ventana «The material is not permitted to be sold seperately.»
-   con botones **«OK (all)»**, OK, Cancel → pulsar «OK (all)» (`BM_CLICK`). VALIDADO. Pueden aparecer mensajes
-   breves `#32770` que se cierran solos; los que tienen solo «OK» y siguen abiertos > 8 s se aceptan y se registran.
+   Texto `cantidad<TAB>referencia\r\n…` sin cabecera ni líneas vacías, en el portapapeles.
+   Se vacía el editor (`SCI_CLEARALL`), se trae el diálogo al frente, **clic real en el editor + Ctrl+V real + clic
+   real en OK**. Se verifica la longitud pegada (Scintilla guarda saltos LF). VALIDADO (184 líneas).
+   Si aún así aparece «Please fill in all fields!» se acepta y se reintenta una vez.
+7. Durante la importación (~40 s para 184 líneas) IQ muestra avisos con botones **«OK (all)»**, OK, Cancel:
+   - «The material is not permitted to be sold seperately.» (artículos que no se venden por separado)
+   - «Attention! The material … doesn't exist or is not released. Should it be imported anyway?»
+   → siempre «OK (all)» (`BM_CLICK`) y se anota el texto en el registro (el ingeniero de ventas revisa después).
+   Mensajes `#32770` breves que se cierran solos se ignoran; los que solo tienen «OK» y siguen abiertos > 8 s se aceptan.
 8. Resultado: nodos 1.1.x bajo B&R-Product.
 
 ## 10. Confirmación de precios

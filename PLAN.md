@@ -27,7 +27,7 @@ Estados: `PENDIENTE` · `EN CURSO` · `CONSEGUIDO` · `BLOQUEADO`
 | 6 | Salesforce: crear oferta nueva (navegador) | **CONSEGUIDO** | Oferta <Id oferta SF> creada para <cliente> |
 | 7 | Abrir la oferta en IQ | **CONSEGUIDO** | «Open IQ» + aviso de Edge pulsado por UIA → CAMOS/IQ abierto |
 | 8 | Interacción con IQ | **CONSEGUIDO** | Quote, Industry solution › General configuration › B&R-Product |
-| 9 | Importar lista de materiales (paso 5) en IQ | **BLOQUEADO** – ver «Estado al cierre 14.12» | El diálogo se abre y se rellena sin ratón, pero IQ responde «Please fill in all fields!» al pulsar OK |
+| 9 | Importar lista de materiales (paso 5) en IQ | **CONSEGUIDO** (15.12) | 184 líneas importadas; avisos aceptados con «OK (all)» |
 | 10 | Pausa: preguntar al usuario si los precios son correctos / modificar | **CONSEGUIDO** | Diálogo en la app; validado en ejecución reanudada |
 | 11 | Generar PDF de oferta y exportar Excel de precios | **CONSEGUIDO** (PDF descartado por el usuario) | `IQ_Precios_<cliente>.xlsx` |
 | 12 | Abrir el Excel descargado | **CONSEGUIDO** | Columnas Material-No., Short text, SP identificadas |
@@ -35,7 +35,7 @@ Estados: `PENDIENTE` · `EN CURSO` · `CONSEGUIDO` · `BLOQUEADO`
 | 14 | Formato del Excel final según style-references | **CONSEGUIDO** (pendiente de validar en uso real) | Modos unitaria/consumo, ES/EN |
 | 15 | Logo B&R en app y Excel final | **CONSEGUIDO** | Logo en cabecera de app y de la tarifa |
 | 16 | Guardar oferta en IQ y cerrar | **CONSEGUIDO** | IQ Quote <n? oferta IQ> visible en Salesforce |
-| 17 | Integración del flujo completo en la app (idioma, modos, pestaña resultados, auxiliares) | EN CURSO – todos los pasos validados por separado salvo el OK de la importación IQ | Ejecución de extremo a extremo desde la app |
+| 17 | Integración del flujo completo en la app (idioma, modos, pestaña resultados, auxiliares) | **CONSEGUIDO** (15.12) – ejecución completa SAP→tarifa sin intervención (~4 min, script con el mismo pipeline) | Falta repetirlo desde la interfaz por el usuario |
 | 18 | Lanzador y modo depuración | **CONSEGUIDO** | `Auto-Pricelist.bat`, `Auto-Pricelist (depuracion).bat` |
 | 19 | Empaquetado `.exe` | PENDIENTE | Instalación en un PC limpio |
 
@@ -70,8 +70,35 @@ Estados: `PENDIENTE` · `EN CURSO` · `CONSEGUIDO` · `BLOQUEADO`
   «Empezar en el paso» que reutiliza la carpeta del trabajo y se engancha a un IQ ya abierto), registro de cada
   ejecución en `%LOCALAPPDATA%\B&R Industrial Automation\Auto-Pricelist\logs`.
 
-## Estado al cierre 14.12 – siguiente sesión
-**Único bloqueo:** al pulsar OK en «Import material list», IQ responde «Please fill in all fields!» aunque el editor
+## Estado al cierre 14.12 – resuelto el 15.12
+**Bloqueo del 14.12 resuelto.** Resultado de las pruebas con el texto correcto (sin líneas vacías):
+| Variante en «Import material list» | Resultado |
+|---|---|
+| Pegado por mensaje + OK por mensaje (con o sin cambios de foco) | Rechazado |
+| Pegado por mensaje + clic real en el editor + OK por mensaje | Rechazado |
+| Ctrl+V real + OK por mensaje | Rechazado |
+| Pegado por mensaje + clic real en OK | Rechazado |
+| **Clic real en el editor + Ctrl+V real + clic real en OK** | **Aceptado** (repetible) |
+Mismo comportamiento con el nombre de la oferta: con `WM_SETTEXT` el campo muestra el texto pero IQ no lo registra
+y no deja guardar («Please fill following fields: Quote»); **escrito con teclado real + Tab** sí se guarda.
+→ Excepción documentada: en esos dos puntos se usa entrada real sobre los elementos localizados en tiempo de
+ejecución, tras traer IQ al frente (si no se consigue, error claro). El resto sigue siendo por mensajes.
+
+Otros cambios del 15.12:
+- Salesforce: si la sesión ha caducado aparece la página de login → la app pulsa «Log in with B&R Single Sign-on
+  (SSO)» y espera (hasta 4 min) a la página de inicio; mensaje en el registro.
+- SAP: VL06 se abre con `/nVL06` cerrando antes ventanas emergentes y verificando que existe el botón; hasta 3
+  reintentos (una ejecución falló porque la sesión no estaba en la pantalla esperada).
+- Nuevo aviso de IQ durante la importación: «material … doesn't exist or is not released. Should it be imported
+  anyway?» → también se acepta con «OK (all)» y queda en el registro.
+- Validación final: ejecución completa SAP → Salesforce → IQ → tarifa sin intervención (cliente de prueba 2,
+  184 referencias importadas, 175 en la tarifa, oferta guardada en IQ y cerrada).
+
+Pendiente: prueba del usuario desde la interfaz (`Auto-Pricelist.bat`); revisar en Salesforce que las ofertas
+quedan con número IQ; borrar ofertas de prueba; empaquetado `.exe`.
+
+### Notas del 14.12 (histórico)
+**Bloqueo:** al pulsar OK en «Import material list», IQ respondía «Please fill in all fields!».
 contiene la lista (verificado con `SCI_GETLENGTH`) y el separador está vacío. Probado sin éxito:
 1. `SCI_PASTE` por mensaje + foco editor→OK (AttachThreadInput+SetFocus) + `BM_CLICK`.
 2. Igual + tecla End / carácter escrito y borrado por mensaje (`WM_CHAR`).

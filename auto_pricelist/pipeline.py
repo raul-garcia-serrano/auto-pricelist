@@ -128,6 +128,7 @@ def sf_quote(ctx: JobContext) -> None:
     from auto_pricelist.salesforce import Salesforce
     ctx.log(ctx.t("log_sf_open"))
     sf = Salesforce()
+    sf.on_login = lambda: ctx.log(ctx.t("log_sf_login"))
     ctx.data["salesforce"] = sf
     texts = _sf_texts(ctx)
     name = sf.open_account(ctx.params.customer, ctx.choose, texts)

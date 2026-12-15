@@ -1,4 +1,4 @@
-"""CAMOS/IQ desktop automation (MFC application) with pywinauto.
+﻿"""CAMOS/IQ desktop automation (MFC application) with pywinauto.
 
 Robustness rules (see ESPECIFICACIONES.md): every action is done first with window messages
 (no mouse, works even if another window has the focus) and verified afterwards; a real click on the
@@ -14,7 +14,6 @@ import time
 from pathlib import Path
 from typing import Callable
 
-import win32api
 import win32clipboard
 import win32con
 import win32gui
@@ -30,7 +29,7 @@ MAIN_TAB_ID = 14        # SysTabControl32 with the 4 main tabs
 TREE_ID = 363           # configuration tree (Configuration tab)
 GRID_ID = 42            # calculation table (Calculation tab)
 MENUBAR_ID = 8          # custom menu bar (File, View, Extras, ?)
-SCI_PASTE = 2179
+SCI_CLEARALL = 2004
 SCI_GETLENGTH = 2006
 STN_CLICKED = 0
 TCM_GETCURSEL = 0x130B
@@ -279,13 +278,21 @@ class IQ:
         return edits[1].get_value().strip() if len(edits) > 1 else ""
 
     def set_quote_name(self, name: str) -> None:
-        """Type the quote name. IQ only stores a field when it loses the focus, so: focus → text → focus out."""
-        edit = self._edits_right_of("Quote:")[0]
-        hwnd = edit.handle
-        self._focus_in_iq(hwnd)
-        win32gui.SendMessage(hwnd, win32con.WM_SETTEXT, 0, name)
-        neighbour = self._edits_right_of("Enquiry number (customer):")
-        self._focus_in_iq(neighbour[0].handle if neighbour else self.hwnd)
+        """Type the quote name with the real keyboard (validated exception: IQ ignores WM_SETTEXT/SetFocus
+        changes and then refuses to save with 'Please fill following fields: Quote')."""
+        from pywinauto import Desktop
+
+        hwnd = self._edits_right_of("Quote:")[0].handle
+        edit = Desktop(backend="win32").window(handle=hwnd)
+        if not self.bring_to_front():
+            raise IQError("IQ could not be brought to the front. Do not use the mouse/keyboard during the IQ steps.")
+        edit.click_input()
+        time.sleep(0.3)
+        escaped = re.sub(r"([+^%~(){}\[\]])", r"{\1}", name)
+        edit.type_keys("^a{DEL}", pause=0.03)
+        edit.type_keys(escaped, with_spaces=True, pause=0.01)
+        edit.type_keys("{TAB}")
+        time.sleep(0.5)
         if _edit_text(hwnd) != name:
             raise IQError("IQ did not accept the quote name.")
         self.quote_name = name
@@ -428,30 +435,39 @@ class IQ:
                     return dialog
         raise IQError("IQ window 'Import material list' did not appear.")
 
-    def _focus_in_iq(self, hwnd: int) -> None:
-        """Set the keyboard focus to a control of IQ without the mouse (works with IQ in background)."""
-        iq_thread = win32process.GetWindowThreadProcessId(hwnd)[0]
-        me = win32api.GetCurrentThreadId()
-        win32process.AttachThreadInput(me, iq_thread, True)
-        try:
-            win32gui.SetFocus(hwnd)
-        finally:
-            win32process.AttachThreadInput(me, iq_thread, False)
-        time.sleep(0.3)
+    def _submit_import_dialog(self, dialog, text: str) -> None:
+        """Paste the list and press OK with *real* keyboard/mouse input on the elements found at run time.
 
-    def _submit_import_dialog(self, dialog, text_len: int) -> None:
-        """Paste the clipboard and press OK. IQ reads the editor text when it loses the focus,
-        so the focus is moved editor → OK before clicking (as a user would)."""
+        Validated exception to the message-only rule: IQ rejects the list ('Please fill in all fields!') unless
+        the paste is a real Ctrl+V and OK a real click (posted paste / BM_CLICK / SetFocus variants all failed).
+        """
+        from pywinauto import Desktop
+
         children = _children(dialog.handle)
         sci = next(h for h in children if win32gui.GetClassName(h) == "Scintilla")
         ok = next(h for h in children if win32gui.GetClassName(h) == "Button" and win32gui.GetWindowText(h) == "OK")
-        self._focus_in_iq(sci)
-        if win32gui.SendMessage(sci, SCI_GETLENGTH, 0, 0) == 0:
-            win32gui.SendMessage(sci, SCI_PASTE, 0, 0)
-        if win32gui.SendMessage(sci, SCI_GETLENGTH, 0, 0) < text_len * 0.9:
+        win32gui.SendMessage(sci, SCI_CLEARALL, 0, 0)
+        dlg = Desktop(backend="win32").window(handle=dialog.handle)
+        for _ in range(3):
+            try:
+                dlg.set_focus()
+            except Exception:
+                pass
+            time.sleep(0.4)
+            if win32gui.GetForegroundWindow() == dialog.handle:
+                break
+        else:
+            raise IQError("The IQ import dialog could not be brought to the front. Do not use the mouse/keyboard "
+                          "during the IQ steps and try again.")
+        editor = Desktop(backend="win32").window(handle=sci)
+        editor.click_input()
+        time.sleep(0.3)
+        editor.type_keys("^v")
+        time.sleep(0.8)
+        expected = len(text.replace("\r\n", "\n"))  # Scintilla stores LF line ends
+        if win32gui.SendMessage(sci, SCI_GETLENGTH, 0, 0) < expected * 0.9:
             raise IQError("The material list could not be pasted into IQ.")
-        self._focus_in_iq(ok)
-        win32gui.PostMessage(ok, win32con.BM_CLICK, 0, 0)
+        Desktop(backend="win32").window(handle=ok).click_input()
 
     def import_material_list(self, text: str, log: Callable[[str], None],
                              on_yes_all: Callable[[str], None], manual_hint: Callable[[], None],
@@ -459,7 +475,7 @@ class IQ:
         """Run «Import material list» on the B&R-Product node just created."""
         _set_clipboard(text)
         dialog = self._open_import_dialog()
-        self._submit_import_dialog(dialog, len(text))
+        self._submit_import_dialog(dialog, text)
 
         hinted, retried = False, False
         first_seen: dict[int, float] = {}
@@ -474,7 +490,7 @@ class IQ:
                 if YES_ALL_TITLE.search(title) or any(YES_ALL.search(b) for b in buttons):
                     button = next(b for b in buttons if YES_ALL.search(b))
                     win32gui.PostMessage(buttons[button], win32con.BM_CLICK, 0, 0)
-                    on_yes_all(" ".join(texts) or title)
+                    on_yes_all(texts[-1] if texts else title)
                     continue
                 if FILL_ALL_FIELDS in " ".join(texts) and "OK" in buttons:
                     win32gui.PostMessage(buttons["OK"], win32con.BM_CLICK, 0, 0)
@@ -484,7 +500,7 @@ class IQ:
                     time.sleep(1)
                     dialog = self._find_window(IMPORT_DIALOG, timeout=5)
                     if dialog is not None:
-                        self._submit_import_dialog(dialog, len(text))
+                        self._submit_import_dialog(dialog, text)
                     continue
                 # IQ shows short-lived info boxes during the import; only answer the ones that stay open
                 first_seen.setdefault(h, time.time())

@@ -8,6 +8,7 @@ from auto_pricelist import browser
 from auto_pricelist.config import QUOTE_TYPE, SALESFORCE_URL
 
 Chooser = Callable[[str, str, list[str]], "str | None"]
+SSO_BUTTON = "Log in with B&R Single Sign-on (SSO)"
 
 
 class SalesforceError(RuntimeError):
@@ -25,6 +26,7 @@ class Salesforce:
         context = self._browser.contexts[0]
         self.page = next((p for p in context.pages if "force.com" in p.url), None) or context.new_page()
         self.page.bring_to_front()
+        self.on_login: Callable[[], None] | None = None
 
     def close(self) -> None:
         # Only detach from Edge; the browser window stays open for the user.
@@ -33,11 +35,28 @@ class Salesforce:
         except Exception:
             pass
 
-    def _goto_home(self) -> None:
-        if "lightning.force.com" not in self.page.url:
-            self.page.goto(self.base_url)
-        self.page.wait_for_load_state("domcontentloaded")
-        self.page.get_by_role("button", name="Search").first.wait_for(timeout=60_000)
+    def _goto_home(self, timeout: float = 240) -> None:
+        """Open Salesforce Lightning, passing the login page with the B&R SSO button if the session expired."""
+        page = self.page
+        if "lightning.force.com" not in page.url:
+            page.goto(self.base_url)
+        search = page.get_by_role("button", name="Search")
+        sso = page.get_by_role("button", name=SSO_BUTTON).or_(page.get_by_role("link", name=SSO_BUTTON))
+        sso_clicked = 0.0
+        end = time.time() + timeout
+        while time.time() < end:
+            try:
+                if "lightning.force.com" in page.url and search.count() and search.first.is_visible():
+                    return
+                if sso.count() and sso.first.is_visible() and time.time() - sso_clicked > 20:
+                    sso.first.click()
+                    sso_clicked = time.time()
+                    if self.on_login:
+                        self.on_login()
+            except Exception:
+                pass  # page navigating
+            page.wait_for_timeout(1000)
+        raise SalesforceError("Salesforce: login not completed. Sign in in the Edge window and try again.")
 
     def open_account(self, customer: str, choose: Chooser, texts: dict[str, str]) -> str:
         """Search the customer number and open its Account page. Returns the account name."""

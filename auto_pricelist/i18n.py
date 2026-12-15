@@ -90,6 +90,10 @@ _STRINGS: dict[str, dict[str, str]] = {
     "err_no_deliveries": {"es": "El cliente no tiene entregas en el periodo indicado.",
                           "en": "The customer has no deliveries in the selected period."},
     "log_sf_open": {"es": "Abriendo Salesforce en Edge…", "en": "Opening Salesforce in Edge…"},
+    "log_sf_login": {"es": "Sesión de Salesforce caducada: iniciando sesión con el SSO de B&R (complete el inicio de "
+                           "sesión en Edge si se le pide)…",
+                     "en": "Salesforce session expired: signing in with B&R SSO (complete the sign-in in Edge if "
+                           "asked)…"},
     "log_sf_account": {"es": "Cuenta encontrada: {name}", "en": "Account found: {name}"},
     "log_sf_quote": {"es": "Oferta creada en Salesforce. Abriendo IQ…", "en": "Quote created in Salesforce. Opening IQ…"},
     "choose_pa_title": {"es": "Price Agreement", "en": "Price Agreement"},
@@ -107,7 +111,7 @@ _STRINGS: dict[str, dict[str, str]] = {
                     "en": "Waiting for IQ to load the quote (do not use mouse or keyboard during the IQ steps)…"},
     "log_iq_config": {"es": "Creando configuración en IQ…", "en": "Creating configuration in IQ…"},
     "log_iq_import": {"es": "Importando {n} referencias en IQ…", "en": "Importing {n} items into IQ…"},
-    "log_iq_yes_all": {"es": "Aviso de IQ aceptado: «{text}» (Yes (ALL)).", "en": "IQ warning accepted: '{text}' (Yes (ALL))."},
+    "log_iq_yes_all": {"es": "Aviso de IQ aceptado con «OK (all)»: {text}", "en": "IQ warning accepted with 'OK (all)': {text}"},
     "log_iq_manual": {"es": "IQ muestra un aviso que no se puede aceptar automáticamente: respóndalo en IQ para continuar.",
                       "en": "IQ shows a message that cannot be accepted automatically: answer it in IQ to continue."},
     "dev_start": {"es": "Empezar en el paso (depuración)", "en": "Start at step (debug)"},

@@ -59,9 +59,26 @@ def _fmt(d: date) -> str:
     return d.strftime("%d.%m.%Y")
 
 
+def _open_transaction(session, tcode: str, expected_id: str, attempts: int = 3) -> None:
+    """Open a transaction from any screen and wait until `expected_id` exists (closes leftover popups)."""
+    for _ in range(attempts):
+        for _ in range(3):  # leftover modal windows (wnd[1], wnd[2]…) block navigation
+            if session.ActiveWindow.Id.endswith("wnd[0]"):
+                break
+            session.ActiveWindow.sendVKey(12)  # Cancel (F12)
+        okcd = session.findById("wnd[0]/tbar[0]/okcd")
+        okcd.text = f"/n{tcode}"
+        session.findById("wnd[0]").sendVKey(0)
+        for _ in range(20):
+            if session.findById(expected_id, False) is not None:
+                return
+            time.sleep(0.5)
+    raise SapError(f"No se pudo abrir {tcode} en SAP (pantalla actual: {session.ActiveWindow.Text}).")
+
+
 def extract_deliveries(session, customer: str, date_from: date, date_to: date, target: Path) -> Path:
     """VL06 > List Outbound Deliveries > Item View > Spreadsheet (XLSX)."""
-    session.StartTransaction("VL06")
+    _open_transaction(session, "VL06", "wnd[0]/usr/btnBUTTON6")
     session.findById("wnd[0]/usr/btnBUTTON6").press()  # List Outbound Deliveries
 
     usr = "wnd[0]/usr/"
