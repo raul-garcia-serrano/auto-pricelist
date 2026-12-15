@@ -32,13 +32,8 @@ LOGO_RATIO = 186.72 / 130.29
 
 # ---------------------------------------------------------------- widgets
 class StepRow(QWidget):
-    STATES = {
-        "pending": (theme.WHITE, theme.GREY_TEXT, "#C8C8C8", None),
-        "running": (theme.ORANGE, theme.WHITE, theme.ORANGE, "st_running"),
-        "done": (theme.BLACK, theme.WHITE, theme.BLACK, "st_done"),
-        "error": (theme.RED, theme.WHITE, theme.RED, "st_error"),
-        "todo": (theme.WHITE, theme.ORANGE, theme.ORANGE, "st_todo"),
-    }
+    STATUS_TEXT = {"pending": None, "running": "st_running", "done": "st_done", "error": "st_error",
+                   "todo": "st_todo"}
 
     def __init__(self, index: int, key: str):
         super().__init__()
@@ -62,7 +57,8 @@ class StepRow(QWidget):
 
     def set_state(self, state: str) -> None:
         self.state = state
-        bg, fg, border, text_key = self.STATES[state]
+        bg, fg, border = theme.step_badge_colors(state)
+        text_key = self.STATUS_TEXT[state]
         self.badge.setText("✓" if state == "done" else ("!" if state == "error" else str(self.index)))
         self.badge.setStyleSheet(f"background:{bg}; color:{fg}; border:2px solid {border}; border-radius:13px;"
                                  "font-weight:700; font-size:9pt;")
@@ -249,12 +245,12 @@ class MainWindow(QMainWindow):
         lay = QHBoxLayout(header)
         lay.setContentsMargins(28, 12, 28, 12)
         lay.setSpacing(20)
-        logo = QSvgWidget(asset_path("logo-bnr.svg"))
-        logo.setFixedSize(int(64 * LOGO_RATIO), 64)
-        lay.addWidget(logo)
-        sep = QFrame()
+        self.logo = QSvgWidget()
+        self.logo.load(theme.logo_svg(asset_path("logo-bnr.svg")))
+        self.logo.setFixedSize(int(64 * LOGO_RATIO), 64)
+        lay.addWidget(self.logo)
+        sep = QFrame(objectName="HeaderSep")
         sep.setFixedSize(1, 48)
-        sep.setStyleSheet(f"background:{theme.GREY_LINE};")
         lay.addWidget(sep)
         titles = QVBoxLayout()
         titles.setSpacing(0)
@@ -271,10 +267,19 @@ class MainWindow(QMainWindow):
             self.lang_combo.addItem(name, code)
         self.lang_combo.setCurrentIndex(list(LANGUAGES).index(self.lang))
         self.lang_combo.currentIndexChanged.connect(self._on_language)
+        self.theme_label = QLabel(objectName="CardHint")
+        self.theme_combo = QComboBox(objectName="LangCombo")
+        for code in (theme.LIGHT, theme.DARK):
+            self.theme_combo.addItem("", code)
+        self.theme_combo.setCurrentIndex(1 if theme.current.name == theme.DARK else 0)
+        self.theme_combo.currentIndexChanged.connect(self._on_theme)
         right = QVBoxLayout()
         right.setSpacing(4)
         right.addStretch()
         row = QHBoxLayout()
+        row.addWidget(self.theme_label)
+        row.addWidget(self.theme_combo)
+        row.addSpacing(12)
         row.addWidget(self.lang_label)
         row.addWidget(self.lang_combo)
         right.addLayout(row)
@@ -290,9 +295,8 @@ class MainWindow(QMainWindow):
         lay.setContentsMargins(24, 20, 24, 24)
         lay.setSpacing(6)
         head = QHBoxLayout()
-        accent = QFrame()
+        accent = QFrame(objectName="CardAccent")
         accent.setFixedSize(4, 20)
-        accent.setStyleSheet(f"background:{theme.ORANGE}; border-radius:2px;")
         title = QLabel(objectName="CardTitle")
         head.addWidget(accent)
         head.addWidget(title, 1)
@@ -316,7 +320,6 @@ class MainWindow(QMainWindow):
         """Scroll the form instead of clipping it on small/scaled screens (e.g. laptop at 125 %)."""
         area = QScrollArea(widgetResizable=True, frameShape=QFrame.NoFrame)
         area.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        area.setStyleSheet("QScrollArea { background: transparent; border: none; }")
         area.viewport().setAutoFillBackground(False)
         widget.setAttribute(Qt.WA_StyledBackground, True)
         area.setWidget(widget)
@@ -492,6 +495,14 @@ class MainWindow(QMainWindow):
     def t(self, key: str, **kw) -> str:
         return tr(self.lang, key, **kw)
 
+    def _on_theme(self) -> None:
+        name = self.theme_combo.currentData()
+        self.settings.setValue("theme", name)
+        theme.apply(QApplication.instance(), name)
+        self.logo.load(theme.logo_svg(asset_path("logo-bnr.svg")))
+        for r in self.rows:
+            r.set_state(r.state)
+
     def _on_language(self) -> None:
         self.lang = self.lang_combo.currentData()
         self.settings.setValue("language", self.lang)
@@ -501,6 +512,9 @@ class MainWindow(QMainWindow):
         t = self.t
         self.subtitle.setText(t("app_subtitle"))
         self.lang_label.setText(t("language"))
+        self.theme_label.setText(t("theme"))
+        self.theme_combo.setItemText(0, t("theme_light"))
+        self.theme_combo.setItemText(1, t("theme_dark"))
         self.tabs.setTabText(0, t("tab_process"))
         self.tabs.setTabText(1, t("tab_results"))
         self.form_title.setText(t("card_form"))
@@ -663,7 +677,7 @@ class MainWindow(QMainWindow):
         self.rows[index].set_state(state)
         if state == "done":
             self.progress.setValue(index + 1)
-        text_key = StepRow.STATES[state][3]
+        text_key = StepRow.STATUS_TEXT[state]
         status = self.t(text_key) if text_key else ""
         self.statusBar().showMessage(f"{self.t('step_' + STEPS[index].key)}: {status}")
 
@@ -726,7 +740,7 @@ def main() -> int:
     app.setApplicationName(APP_NAME)
     app.setOrganizationName(APP_ORG)
     app.setStyle("Fusion")
-    app.setStyleSheet(theme.STYLESHEET)
+    theme.apply(app, QSettings(APP_ORG, APP_NAME).value("theme", theme.LIGHT, str))
     win = MainWindow(demo="--demo" in sys.argv, dev="--dev" in sys.argv)
 
     def report_unexpected(exc_type, exc, tb):

@@ -49,6 +49,20 @@ Implementación: `auto_pricelist/app.py`, estilos en `auto_pricelist/theme.py` (
 - `--demo` simula todos los pasos (para revisar la UI sin SAP/Salesforce).
 - Validaciones: cliente obligatorio, Desde ≤ Hasta, carpeta creable.
 
+### Temas claro / oscuro (VALIDADO)
+- Selector «Tema» (Claro / Oscuro) junto al de idioma; persistido en `QSettings("theme")`; cambio en caliente.
+- `auto_pricelist/theme.py`: una `Palette` por tema (ventana, superficie, campos, texto, texto secundario, líneas,
+  bordes, selección, filas alternas…). `theme.apply(app, nombre)` aplica **QPalette + hoja de estilos a toda la
+  aplicación**, por lo que avisos (`QMessageBox`), diálogos de selección y calendarios usan el mismo tema, y fija
+  `styleHints().setColorScheme` (barra de título nativa clara/oscura).
+- Motivo: con el tema único, el aviso de revisión (sin ventana padre) heredaba el modo oscuro de Windows pero con
+  texto negro forzado → ilegible. Regla: **nunca fijar colores de texto/fondo fuera de la paleta**.
+- Contraste: texto principal #000 sobre #FFF (claro) y #F2F2F2 sobre #212121 (oscuro); texto secundario #5F5F5F /
+  #B4B4B4 (≥ 4,5:1). Botones primarios naranja con texto blanco en ambos temas. Cabecera de tabla negra con texto blanco.
+- Logo: en tema oscuro se recolorean en blanco las partes negras del SVG (el naranja se mantiene).
+- Flechas de desplegables: SVG generado con el color del tema en `%TEMP%`.
+- Los Excel generados **no** dependen del tema (colores corporativos fijos).
+
 ### Estructura de salida (VALIDADA)
 ```
 <carpeta salida>\<Tarifa|Pricelist>_<cliente>_<AAAAMMDD>-<AAAAMMDD>\
