@@ -288,18 +288,23 @@ class IQ:
 
         hwnd = self._edits_right_of("Quote:")[0].handle
         edit = Desktop(backend="win32").window(handle=hwnd)
-        if not self.bring_to_front():
-            raise IQError("IQ could not be brought to the front. Do not use the mouse/keyboard during the IQ steps.")
-        edit.click_input()
-        time.sleep(0.3)
         escaped = re.sub(r"([+^%~(){}\[\]])", r"{\1}", name)
-        edit.type_keys("^a{DEL}", pause=0.03)
-        edit.type_keys(escaped, with_spaces=True, pause=0.01)
-        edit.type_keys("{TAB}")
-        time.sleep(0.5)
-        if _edit_text(hwnd) != name:
-            raise IQError("IQ did not accept the quote name.")
-        self.quote_name = name
+        for _ in range(2):
+            self.wait_idle(timeout=180)  # IQ queues keystrokes while it is still loading the offer
+            if not self.bring_to_front():
+                raise IQError("IQ could not be brought to the front. Do not use the mouse/keyboard during the "
+                              "IQ steps.")
+            edit.click_input()
+            time.sleep(0.3)
+            edit.type_keys("^a{DEL}", pause=0.03)
+            edit.type_keys(escaped, with_spaces=True, pause=0.01)
+            edit.type_keys("{TAB}")
+            # The field has no practical length limit (EM_GETLIMITTEXT = 30000); just give IQ time to process.
+            if self._wait_until(lambda: _edit_text(hwnd) == name, 15):
+                self.wait_idle()
+                self.quote_name = name
+                return
+        raise IQError(f"IQ did not accept the quote name (field shows '{_edit_text(hwnd)}').")
 
     # ---------- navigation ----------
     # IQ is a 32-bit process and this app is 64-bit: never use pywinauto common-control helpers that pass
