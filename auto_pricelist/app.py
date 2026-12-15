@@ -29,6 +29,7 @@ from auto_pricelist.pricelist import DESC, PRICE, REF, TOTAL, UNITS
 from auto_pricelist.resources import asset_path
 
 LOGO_RATIO = 186.72 / 130.29
+APP_USER_MODEL_ID = "BR.AutoPricelist"
 
 
 # ---------------------------------------------------------------- widgets
@@ -775,7 +776,7 @@ def main() -> int:
     # Own taskbar identity: otherwise Windows groups the window under pythonw.exe and shows the Python icon.
     try:
         import ctypes
-        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("BR.AutoPricelist")
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(APP_USER_MODEL_ID)
     except Exception:
         pass
     app = QApplication(sys.argv)
@@ -797,4 +798,26 @@ def main() -> int:
 
     sys.excepthook = report_unexpected
     win.show()
+    _set_taskbar_identity(int(win.winId()))
     return app.exec()
+
+
+def _set_taskbar_identity(hwnd: int) -> None:
+    """Give the taskbar button our icon. Windows 11 ignores the window icon for an explicit AppUserModelID
+    without a shortcut and shows a generic one, unless the window declares its relaunch icon."""
+    try:
+        from win32comext.propsys import propsys, pscon
+
+        store = propsys.SHGetPropertyStoreForWindow(hwnd, propsys.IID_IPropertyStore)
+        command = f'"{Path(sys.executable).with_name("pythonw.exe")}" -m auto_pricelist'
+        values = {
+            pscon.PKEY_AppUserModel_ID: APP_USER_MODEL_ID,
+            pscon.PKEY_AppUserModel_RelaunchCommand: command,
+            pscon.PKEY_AppUserModel_RelaunchDisplayNameResource: APP_NAME,
+            pscon.PKEY_AppUserModel_RelaunchIconResource: f"{Path(asset_path('app-icon.ico')).resolve()},0",
+        }
+        for key, value in values.items():
+            store.SetValue(key, propsys.PROPVARIANTType(value))
+        store.Commit()
+    except Exception:
+        pass  # cosmetic only
