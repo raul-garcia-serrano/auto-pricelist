@@ -155,7 +155,7 @@ class Worker(QThread):
 
     def __init__(self, params: JobParams, steps: list[Step], start: int = 0):
         super().__init__()
-        self.params, self.steps, self.start = params, steps, start
+        self.params, self.steps, self.start_index = params, steps, start
         self._answer = None
         self._answered = threading.Event()
 
@@ -176,16 +176,16 @@ class Worker(QThread):
                          lambda title, text: bool(self._ask(self.confirm_request, title, text)),
                          lambda title, text, options: self._ask(self.choose_request, title, text, options))
         try:
-            if self.start:
+            if self.start_index:
                 try:
-                    prepare_resume(ctx, self.start)
+                    prepare_resume(ctx, self.start_index)
                 except Exception as exc:
                     self.log.emit(traceback.format_exc())
-                    self.step_changed.emit(self.start, "error")
+                    self.step_changed.emit(self.start_index, "error")
                     self.finished_job.emit(False, str(exc), None)
                     return
             for i, step in enumerate(self.steps):
-                if i < self.start:
+                if i < self.start_index:
                     self.step_changed.emit(i, "done")
                     continue
                 self.step_changed.emit(i, "running")
@@ -728,5 +728,16 @@ def main() -> int:
     app.setStyle("Fusion")
     app.setStyleSheet(theme.STYLESHEET)
     win = MainWindow(demo="--demo" in sys.argv, dev="--dev" in sys.argv)
+
+    def report_unexpected(exc_type, exc, tb):
+        # Without a console (pythonw) unexpected UI errors would be invisible: log and show them.
+        text = "".join(traceback.format_exception(exc_type, exc, tb))
+        try:
+            win._append_log(text)
+        except Exception:
+            pass
+        QMessageBox.critical(win, APP_NAME, f"{exc_type.__name__}: {exc}")
+
+    sys.excepthook = report_unexpected
     win.show()
     return app.exec()
