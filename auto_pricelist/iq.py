@@ -38,6 +38,7 @@ MN_GETHMENU = 0x01E1
 MN_SELECTITEM = 0x01E5
 MN_BUTTONDOWN = 0x01ED
 MN_BUTTONUP = 0x01EF
+DPI_PER_MONITOR_AWARE_V2 = -4
 
 # Popup menus identified by layout: (item count, separator positions) -> index of the item we need
 MENU_NODE_BR_PRODUCT = ((17, (1, 5, 8, 10, 15)), 7)     # … Load device, Import material list …
@@ -161,6 +162,9 @@ def _set_clipboard(text: str) -> None:
 
 class IQ:
     def __init__(self, pid: int, main_hwnd: int):
+        # Same DPI behaviour in the app (Qt is per-monitor aware) and in test scripts: rectangles used by real
+        # clicks and the cursor then share physical pixels on every monitor, whatever its scaling.
+        ctypes.windll.user32.SetThreadDpiAwarenessContext(ctypes.c_void_p(DPI_PER_MONITOR_AWARE_V2))
         self.pid = pid
         self.hwnd = main_hwnd
         self.quote_name = ""

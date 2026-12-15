@@ -1,4 +1,4 @@
-from __future__ import annotations
+﻿from __future__ import annotations
 
 import sys
 import threading
@@ -14,7 +14,8 @@ from PySide6.QtSvgWidgets import QSvgWidget
 from PySide6.QtWidgets import (
     QAbstractItemView, QApplication, QButtonGroup, QComboBox, QDateEdit, QFileDialog, QFrame, QGridLayout,
     QHBoxLayout, QHeaderView, QInputDialog, QLabel, QLineEdit, QMainWindow, QMessageBox, QPlainTextEdit,
-    QProgressBar, QPushButton, QRadioButton, QSizePolicy, QStackedWidget, QTableView, QTabWidget, QVBoxLayout,
+    QProgressBar, QPushButton, QRadioButton, QScrollArea, QSizePolicy, QStackedWidget, QTableView, QTabWidget,
+    QVBoxLayout,
     QWidget,
 )
 
@@ -222,8 +223,9 @@ class MainWindow(QMainWindow):
 
         self.setWindowTitle(f"{APP_NAME} · B&R")
         self.setWindowIcon(QIcon(asset_path("logo-bnr.svg")))
-        self.resize(1120, 760)
-        self.setMinimumSize(960, 680)
+        self.setMinimumSize(1060, 640)
+        screen = QApplication.primaryScreen().availableGeometry()
+        self.resize(min(1120, screen.width() - 40), min(860, screen.height() - 40))
 
         root = QWidget(objectName="Root")
         outer = QVBoxLayout(root)
@@ -305,9 +307,21 @@ class MainWindow(QMainWindow):
         body = QHBoxLayout(page)
         body.setContentsMargins(24, 20, 24, 20)
         body.setSpacing(20)
-        body.addWidget(self._build_form_card(), 1)
-        body.addWidget(self._build_progress_card(), 1)
+        body.addWidget(self._scrollable(self._build_form_card()), 5)
+        body.addWidget(self._build_progress_card(), 4)
         return page
+
+    @staticmethod
+    def _scrollable(widget: QWidget) -> QScrollArea:
+        """Scroll the form instead of clipping it on small/scaled screens (e.g. laptop at 125 %)."""
+        area = QScrollArea(widgetResizable=True, frameShape=QFrame.NoFrame)
+        area.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        area.setStyleSheet("QScrollArea { background: transparent; border: none; }")
+        area.viewport().setAutoFillBackground(False)
+        widget.setAttribute(Qt.WA_StyledBackground, True)
+        area.setWidget(widget)
+        area.setMinimumWidth(540)
+        return area
 
     def _build_form_card(self) -> QWidget:
         card, lay, self.form_title, self.form_hint = self._card()
@@ -350,6 +364,20 @@ class MainWindow(QMainWindow):
         (self.mode_consumption if self.settings.value("mode", MODE_UNIT, str) == MODE_CONSUMPTION
          else self.mode_unit).setChecked(True)
         lay.addLayout(modes)
+        lay.addSpacing(8)
+
+        self.lbl_review = QLabel(objectName="FieldLabel")
+        lay.addWidget(self.lbl_review)
+        reviews = QHBoxLayout()
+        reviews.setSpacing(10)
+        self.review_group = QButtonGroup(self)
+        self.review_no, self.review_yes = ModeOption(), ModeOption()
+        for btn, value in ((self.review_no, False), (self.review_yes, True)):
+            btn.setProperty("review", value)
+            self.review_group.addButton(btn)
+            reviews.addWidget(btn, 1)
+        (self.review_yes if self.settings.value("review_prices", False, bool) else self.review_no).setChecked(True)
+        lay.addLayout(reviews)
         lay.addSpacing(8)
 
         self.lbl_output = QLabel(objectName="FieldLabel")
@@ -485,6 +513,9 @@ class MainWindow(QMainWindow):
         self.lbl_mode.setText(t("mode").upper())
         self.mode_unit.setText(f"{t('mode_unit')}\n{t('mode_unit_hint')}")
         self.mode_consumption.setText(f"{t('mode_consumption')}\n{t('mode_consumption_hint')}")
+        self.lbl_review.setText(t("review").upper())
+        self.review_no.setText(f"{t('review_no')}\n{t('review_no_hint')}")
+        self.review_yes.setText(f"{t('review_yes')}\n{t('review_yes_hint')}")
         self.lbl_output.setText(t("output_dir").upper())
         self.browse_btn.setText(t("browse"))
         busy = bool(self.worker and self.worker.isRunning())
@@ -595,7 +626,8 @@ class MainWindow(QMainWindow):
         if errors:
             QMessageBox.warning(self, APP_NAME, "\n".join(errors))
             return None
-        return JobParams(customer, d_from, d_to, out, self.lang, self._mode())
+        return JobParams(customer, d_from, d_to, out, self.lang, self._mode(),
+                         bool(self.review_group.checkedButton().property("review")))
 
     def _start(self) -> None:
         params = self._validate()
@@ -604,6 +636,7 @@ class MainWindow(QMainWindow):
         self.settings.setValue("last_customer", params.customer)
         self.settings.setValue("last_output_dir", str(params.output_dir))
         self.settings.setValue("mode", params.mode)
+        self.settings.setValue("review_prices", params.review_prices)
 
         for r in self.rows:
             r.set_state("pending")
@@ -640,10 +673,14 @@ class MainWindow(QMainWindow):
         self.activateWindow()
 
     def _on_confirm(self, title: str, text: str) -> None:
-        self._bring_to_front()
-        box = QMessageBox(QMessageBox.Question, title, text, parent=self)
+        # Price review: IQ › Calculation is in front; show a small always-on-top box without raising the
+        # main window so the user can work in IQ and press «Continue» when done.
+        box = QMessageBox(QMessageBox.Information, title, text)
+        box.setWindowFlag(Qt.WindowStaysOnTopHint, True)
+        box.setWindowIcon(self.windowIcon())
         ok = box.addButton(self.t("confirm_ok"), QMessageBox.AcceptRole)
         box.addButton(self.t("confirm_cancel"), QMessageBox.RejectRole)
+        box.setDefaultButton(ok)
         box.exec()
         self.worker.answer(box.clickedButton() is ok)
 
@@ -671,7 +708,8 @@ class MainWindow(QMainWindow):
 
     def _set_busy(self, busy: bool) -> None:
         for w in (self.run_btn, self.customer, self.date_from, self.date_to, self.output_dir, self.browse_btn,
-                  self.mode_unit, self.mode_consumption, self.lang_combo, self.start_combo):
+                  self.mode_unit, self.mode_consumption, self.review_no, self.review_yes, self.lang_combo,
+                  self.start_combo):
             w.setEnabled(not busy)
         self.run_btn.setText(self.t("running") if busy else self.t("run"))
 

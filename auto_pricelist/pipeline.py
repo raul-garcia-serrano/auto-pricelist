@@ -21,6 +21,7 @@ class JobParams:
     output_dir: Path
     lang: str = "es"
     mode: str = MODE_UNIT
+    review_prices: bool = False
 
 
 @dataclass
@@ -161,7 +162,13 @@ def iq_import(ctx: JobContext) -> None:
 
 def confirm_prices(ctx: JobContext) -> None:
     ctx.log(ctx.t("log_iq_calc"))
-    ctx.data["iq"].open_calculation()
+    app = ctx.data["iq"]
+    app.open_calculation()
+    if not ctx.params.review_prices:
+        ctx.log(ctx.t("log_export_current"))
+        return
+    app.bring_to_front()  # leave IQ › Calculation visible so the user can review/modify prices
+    ctx.log(ctx.t("log_review_wait"))
     if not ctx.confirm(ctx.t("confirm_title"), ctx.t("confirm_text")):
         raise Cancelled(ctx.t("cancelled"))
 
@@ -253,7 +260,8 @@ def demo_steps() -> list[Step]:
     def make(key: str) -> Step:
         def run(ctx: JobContext) -> None:
             ctx.log(f"[demo] {ctx.t('step_' + key)}…")
-            if key == "confirm_prices" and not ctx.confirm(ctx.t("confirm_title"), ctx.t("confirm_text")):
+            if (key == "confirm_prices" and ctx.params.review_prices
+                    and not ctx.confirm(ctx.t("confirm_title"), ctx.t("confirm_text"))):
                 raise Cancelled(ctx.t("cancelled"))
             if key == "pricelist":
                 _demo_result(ctx)

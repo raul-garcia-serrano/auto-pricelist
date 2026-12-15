@@ -57,6 +57,11 @@ QPlainTextEdit#Log {{
 QStatusBar {{ background: {WHITE}; border-top: 1px solid {GREY_LINE}; color: {GREY_TEXT}; }}
 
 #Page {{ background: {GREY_BG}; }}
+QScrollBar:vertical {{ background: transparent; width: 8px; margin: 2px 0 2px 2px; }}
+QScrollBar::handle:vertical {{ background: #C8C8C8; border-radius: 3px; min-height: 30px; }}
+QScrollBar::handle:vertical:hover {{ background: {ORANGE}; }}
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0; }}
+QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {{ background: transparent; }}
 QTabWidget#MainTabs::pane {{ border: none; background: {GREY_BG}; }}
 QTabWidget#MainTabs QTabBar {{ background: {WHITE}; }}
 QTabWidget#MainTabs QTabBar::tab {{

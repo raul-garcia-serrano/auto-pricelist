@@ -268,10 +268,30 @@ Automatización con **pywinauto** + mensajes Win32 (`auto_pricelist/iq.py`). IQ 
    Mensajes `#32770` breves que se cierran solos se ignoran; los que solo tienen «OK» y siguen abiertos > 8 s se aceptan.
 8. Resultado: nodos 1.1.x bajo B&R-Product.
 
-## 10. Confirmación de precios
-- Al entrar en **Calculation** IQ tarda ~30–80 s en calcular. La app pausa y pregunta al usuario si los
-  precios son correctos («Precios correctos, continuar» / «Cancelar proceso»); el usuario puede modificar la oferta
-  en IQ antes de continuar. VALIDADO.
+## 10. Precios en IQ: exportar directamente o revisar (VALIDADO)
+- Opción en la interfaz «Precios de IQ» (tarjetas, persistida en `QSettings("review_prices")`):
+  - **Exportar con precios actuales** (por defecto): tras el cálculo se exporta sin pausa.
+  - **Revisar antes de exportar**: la app deja IQ en primer plano en la pestaña Calculation y muestra un aviso
+    *siempre visible* sin traer la ventana de la app al frente: «Revise los precios actuales en IQ (pestaña
+    Calculation)… pulse «Continuar» para exportar a Excel y generar la tarifa» con botones **Continuar** /
+    **Cancelar proceso**. El usuario puede modificar precios en IQ antes de pulsar Continuar.
+- Paso 6 de la interfaz: «Precios en IQ (cálculo / revisión)». IQ tarda ~30–90 s en calcular.
+
+## Pantallas y escalado (VALIDADO en 2 monitores: portátil 125 % principal + externo 100 % a la izquierda)
+- IQ (`camosWinClient.exe`) **no es consciente del escalado** (awareness 0, `GetDpiForWindow` = 96): Windows lo
+  escala como imagen. Sus coordenadas internas son siempre las de 100 %.
+- La app (Qt) es *Per-Monitor v2*; `iq.py` fija también ese modo en su hilo (`SetThreadDpiAwarenessContext(-4)`)
+  para que scripts de prueba y app se comporten igual.
+- Clics *por mensaje* (árbol, tabla, barra de menús): coordenadas cliente de IQ, independientes del monitor y de su
+  escala. Constantes a 100 % (cabecera 20 px, fila 20 px, x=120; «File» en (20,14)) × `GetDpiForWindow` (=1 con IQ).
+  Si un punto no abre el menú esperado (firma de elementos/separadores) se prueban puntos vecinos y, si no, error:
+  **nunca se ejecuta una opción equivocada**.
+- Entrada real (campo Quote, diálogo de importación, aviso de Edge): posición del elemento leída en cada ejecución
+  (`GetWindowRect`, píxeles físicos en cualquier monitor, también con coordenadas negativas) tras traer la ventana
+  al frente y comprobarlo.
+- Interfaz: la ventana se ajusta a la pantalla disponible (`availableGeometry`) y el formulario tiene desplazamiento
+  vertical si no cabe (portátil al 125 % ≈ 1536×816 px lógicos). Tamaño mínimo 1060×640.
+- Pendiente de probar por el usuario: solo portátil, 3 pantallas, IQ abierto en el monitor al 100 %.
 
 ## 11. Exportar precios de IQ (VALIDADO)
 - Pestaña Calculation (se abre si no lo está) › tabla `AfxWnd140u` id 42 → menú de la tabla → «Export to Excel».

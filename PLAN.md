@@ -28,7 +28,7 @@ Estados: `PENDIENTE` · `EN CURSO` · `CONSEGUIDO` · `BLOQUEADO`
 | 7 | Abrir la oferta en IQ | **CONSEGUIDO** | «Open IQ» + aviso de Edge pulsado por UIA → CAMOS/IQ abierto |
 | 8 | Interacción con IQ | **CONSEGUIDO** | Quote, Industry solution › General configuration › B&R-Product |
 | 9 | Importar lista de materiales (paso 5) en IQ | **CONSEGUIDO** (15.12) | 184 líneas importadas; avisos aceptados con «OK (all)» |
-| 10 | Pausa: preguntar al usuario si los precios son correctos / modificar | **CONSEGUIDO** | Diálogo en la app; validado en ejecución reanudada |
+| 10 | Pausa: preguntar al usuario si los precios son correctos / modificar | **CONSEGUIDO** (15.12, opcional) | Opción «Exportar con precios actuales» / «Revisar antes de exportar» |
 | 11 | Generar PDF de oferta y exportar Excel de precios | **CONSEGUIDO** (PDF descartado por el usuario) | `IQ_Precios_<cliente>.xlsx` |
 | 12 | Abrir el Excel descargado | **CONSEGUIDO** | Columnas Material-No., Short text, SP identificadas |
 | 13 | Eliminar información sensible (descuentos, precios mínimos…) | **CONSEGUIDO** | Solo Referencia, Descripción, Precio unitario |
@@ -96,6 +96,11 @@ Otros cambios del 15.12:
 
 Pendiente: prueba del usuario desde la interfaz (`Auto-Pricelist.bat`); revisar en Salesforce que las ofertas
 quedan con número IQ; borrar ofertas de prueba; empaquetado `.exe`.
+
+15.12 (2): nueva opción «Precios de IQ»: exportar con precios actuales / revisar antes de exportar (aviso siempre
+visible con «Continuar»). Comprobado que IQ no gestiona el escalado (coordenadas a 96 DPI) y fijado el modo
+Per-Monitor v2 en `iq.py`; ejecución completa validada en las condiciones de la app. Interfaz con desplazamiento y
+tamaño ajustado a la pantalla. Pendiente de probar otras distribuciones de pantallas (ver ESPECIFICACIONES).
 
 ### Notas del 14.12 (histórico)
 **Bloqueo:** al pulsar OK en «Import material list», IQ respondía «Please fill in all fields!».
