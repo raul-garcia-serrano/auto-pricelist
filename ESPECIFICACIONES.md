@@ -1,4 +1,4 @@
-# Auto-Pricelist – Especificaciones finales
+﻿# Auto-Pricelist – Especificaciones finales
 
 Documento vivo. Contiene todo lo necesario para construir la aplicación final. Solo se añade
 información **validada** (pasos marcados CONSEGUIDO en [PLAN.md](./PLAN.md)).
@@ -365,8 +365,30 @@ Preocupación del usuario: distribución de pantalla distinta / ventana minimiza
   como último recurso y sobre el elemento encontrado en tiempo de ejecución.
 - La app avisa al usuario de no usar ratón/teclado durante los pasos de IQ.
 
-## Herramientas de prueba
-- `Auto-Pricelist.bat`: doble clic; crea `.venv` e instala `requirements.txt` la primera vez; lanza sin consola.
+## Recuperación de errores: Reintentar / Hecho, continuar (VALIDADO con pasos simulados)
+- Un fallo ya **no termina** la ejecución: aparece un aviso siempre visible (sin tapar SAP/Salesforce/IQ con la
+  ventana de la app) con el paso, el error y tres botones: **Reintentar**, **Hecho, continuar** (solo si la acción se
+  puede hacer a mano) y **Cancelar proceso**. Se mantiene el contexto en memoria (oferta, IQ abierto, datos SAP…).
+- Cada paso se divide en **acciones** (`JobContext.sub(clave, acción)`) que se recuerdan como hechas: al reintentar
+  o continuar no se repite lo ya hecho (p.ej. no se crea otro B&R-Product ni otra oferta).
+- Acciones y qué ocurre al pulsar «Hecho, continuar» (`pipeline.MANUAL`):
+  | Acción | Instrucción mostrada | Al continuar |
+  |---|---|---|
+  | sap_extract | Exportar VL06 a mano y guardarlo con la ruta indicada | comprueba que existe el fichero |
+  | sf_quote | Crear la Direct Quote y pulsar Open IQ | marca también «abrir IQ» |
+  | sf_open_iq | Pulsar Open IQ y aceptar el aviso de Edge | — |
+  | iq_attach | Esperar/abrir la oferta en IQ | se engancha a la ventana IQ abierta |
+  | iq_name | Escribir en «Quote» el nombre exacto (mostrado) + Tab | — |
+  | iq_config | Industry solution › General configuration | — |
+  | iq_import_list | La lista se copia al portapapeles; clic derecho B&R-Product › Import material list › Ctrl+V › OK › «OK (all)» | — |
+  | iq_calc | Abrir pestaña Calculation | — |
+  | iq_export_file | Calculation › Export to Excel | recoge el `%TEMP%\Prices_*.xlsx` más reciente posterior al inicio del paso |
+  | iq_save | File › Save and Close | — |
+  Sin opción manual (solo Reintentar/Cancelar): conexión SAP, análisis, tarifa final (p.ej. Excel abierto).
+- Si IQ se reinicia o se abre a mano, las acciones de IQ se vuelven a enganchar a la ventana de oferta abierta.
+- Todo queda en el registro («Reintentando…», «Acción completada manualmente…»).
+
+## Herramientas de prueba- `Auto-Pricelist.bat`: doble clic; crea `.venv` e instala `requirements.txt` la primera vez; lanza sin consola.
 - `Auto-Pricelist (depuracion).bat`: consola visible + `--dev`: selector «Empezar en el paso». Al reanudar se reutilizan
   los ficheros de «Archivos auxiliares» de la carpeta del trabajo (mismo cliente/periodo/carpeta de salida) y, en los
   pasos de IQ, la app se engancha a la oferta IQ ya abierta (`IQ.attach_existing`).

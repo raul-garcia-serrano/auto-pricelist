@@ -2,6 +2,7 @@
 
 import sys
 import threading
+import time
 import traceback
 from datetime import datetime
 from pathlib import Path
@@ -23,7 +24,7 @@ from auto_pricelist import APP_NAME, APP_ORG, APP_VERSION, theme
 from auto_pricelist.config import MODE_CONSUMPTION, MODE_UNIT
 from auto_pricelist.i18n import DEFAULT_LANG, LANGUAGES, tr
 from auto_pricelist.pipeline import (STEPS, Cancelled, JobContext, JobParams, JobResult, Step, cleanup,
-                                     demo_steps, prepare_resume)
+                                     demo_steps, manual_hint, mark_manual, prepare_resume)
 from auto_pricelist.pricelist import DESC, PRICE, REF, TOTAL, UNITS
 from auto_pricelist.resources import asset_path
 
@@ -147,6 +148,7 @@ class Worker(QThread):
     log = Signal(str)
     confirm_request = Signal(str, str)
     choose_request = Signal(str, str, list)
+    error_request = Signal(str, str, str)
     finished_job = Signal(bool, str, object)
 
     def __init__(self, params: JobParams, steps: list[Step], start: int = 0):
@@ -180,11 +182,14 @@ class Worker(QThread):
                     self.step_changed.emit(self.start_index, "error")
                     self.finished_job.emit(False, str(exc), None)
                     return
-            for i, step in enumerate(self.steps):
-                if i < self.start_index:
-                    self.step_changed.emit(i, "done")
-                    continue
+            i = self.start_index
+            for j in range(i):
+                self.step_changed.emit(j, "done")
+            while i < len(self.steps):
+                step = self.steps[i]
                 self.step_changed.emit(i, "running")
+                ctx.data.pop("current", None)
+                ctx.data["step_started"] = time.time()
                 try:
                     step.run(ctx)
                 except Cancelled as exc:
@@ -194,10 +199,23 @@ class Worker(QThread):
                 except Exception as exc:
                     self.step_changed.emit(i, "error")
                     self.log.emit(traceback.format_exc())
-                    self.finished_job.emit(False, tr(self.params.lang, "finished_error",
-                                                     step=tr(self.params.lang, f"step_{step.key}"), err=exc), None)
+                    step_name = tr(self.params.lang, f"step_{step.key}")
+                    hint = manual_hint(ctx)
+                    decision = self._ask(self.error_request, step_name, str(exc), hint or "")
+                    if decision == "retry":
+                        self.log.emit(tr(self.params.lang, "log_retry", step=step_name))
+                        continue
+                    if decision == "manual" and hint:
+                        try:
+                            mark_manual(ctx)
+                        except Exception as finish_exc:
+                            self.log.emit(str(finish_exc))
+                        continue  # run the step again: completed actions are skipped
+                    self.finished_job.emit(False, tr(self.params.lang, "finished_error", step=step_name, err=exc),
+                                           None)
                     return
                 self.step_changed.emit(i, "done")
+                i += 1
             self.finished_job.emit(True, tr(self.params.lang, "finished_ok"), ctx.data.get("result"))
         finally:
             cleanup(ctx)
@@ -669,6 +687,7 @@ class MainWindow(QMainWindow):
         self.worker.log.connect(self._append_log)
         self.worker.confirm_request.connect(self._on_confirm)
         self.worker.choose_request.connect(self._on_choose)
+        self.worker.error_request.connect(self._on_error)
         self.worker.finished_job.connect(self._on_finished)
         self._set_busy(True)
         self.worker.start()
@@ -697,6 +716,23 @@ class MainWindow(QMainWindow):
         box.setDefaultButton(ok)
         box.exec()
         self.worker.answer(box.clickedButton() is ok)
+
+    def _on_error(self, step: str, error: str, hint: str) -> None:
+        """A step failed: let the user retry, finish the action by hand and continue, or cancel.
+        Always on top without raising the main window, so SAP/Salesforce/IQ stay usable behind it."""
+        text = self.t("err_text", step=step, err=error)
+        if hint:
+            text += "\n\n" + self.t("err_manual_intro") + "\n" + hint
+        box = QMessageBox(QMessageBox.Warning, self.t("err_title"), text)
+        box.setWindowFlag(Qt.WindowStaysOnTopHint, True)
+        box.setWindowIcon(self.windowIcon())
+        retry = box.addButton(self.t("btn_retry"), QMessageBox.AcceptRole)
+        manual = box.addButton(self.t("btn_manual"), QMessageBox.YesRole) if hint else None
+        box.addButton(self.t("confirm_cancel"), QMessageBox.RejectRole)
+        box.setDefaultButton(retry)
+        box.exec()
+        clicked = box.clickedButton()
+        self.worker.answer("retry" if clicked is retry else "manual" if manual and clicked is manual else "cancel")
 
     def _on_choose(self, title: str, text: str, options: list) -> None:
         self._bring_to_front()

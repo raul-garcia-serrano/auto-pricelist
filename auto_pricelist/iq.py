@@ -74,6 +74,31 @@ def _choose_popup_index(menu_hwnd: int, index: int) -> None:
     win32gui.SendMessage(menu_hwnd, MN_BUTTONUP, index, 0)
 
 
+def copy_recent_export(target: Path, since: float = 0, timeout: float = 120) -> Path:
+    """Copy IQ's newest «Export to Excel» file (%TEMP%\\Prices_*.xlsx, created after `since`) to `target`
+    and close it in Excel. Used by the automatic export and after a manual export by the user."""
+    temp = Path(tempfile.gettempdir())
+    end = time.time() + timeout
+    source = None
+    while time.time() < end and source is None:
+        fresh = [p for p in temp.glob("Prices_*.xlsx") if p.stat().st_mtime >= since]
+        source = max(fresh, key=lambda p: p.stat().st_mtime) if fresh else None
+        if source is None:
+            time.sleep(0.5)
+    if source is None:
+        raise IQError("No IQ price export (Prices_*.xlsx) was found. Use «Export to Excel» in IQ › Calculation.")
+    last_size = -1
+    while time.time() < end:
+        size = source.stat().st_size
+        if size > 0 and size == last_size:
+            break
+        last_size = size
+        time.sleep(0.7)
+    shutil.copy2(source, target)
+    close_workbook(source, timeout=20, match_name_only=True)
+    return target
+
+
 def iq_pids() -> set[int]:
     import psutil
     return {p.pid for p in psutil.process_iter(["name"]) if (p.info["name"] or "").lower() == PROCESS_NAME.lower()}
@@ -549,7 +574,6 @@ class IQ:
         self.wait_idle(timeout=600)
 
     def export_prices(self, target: Path, timeout: float = 120) -> Path:
-        temp = Path(tempfile.gettempdir())
         started = time.time() - 1
         self.open_tab("Calculation")
         grid = self._wait_control(GRID_ID, timeout=300)
@@ -559,24 +583,7 @@ class IQ:
         points = [(r.width() // 3, int(y * s)) for y in (80, 110, 140, 60)]
         if not self._popup_select(grid.handle, points, MENU_CALC_TABLE):
             raise IQError("IQ calculation table menu (Export to Excel) did not open.")
-        end = time.time() + timeout
-        source = None
-        while time.time() < end and source is None:
-            fresh = [p for p in temp.glob("Prices_*.xlsx") if p.stat().st_mtime >= started]
-            source = max(fresh, key=lambda p: p.stat().st_mtime) if fresh else None
-            time.sleep(0.5)
-        if source is None:
-            raise IQError("IQ did not export the price table.")
-        last_size = -1
-        while time.time() < end:
-            size = source.stat().st_size
-            if size > 0 and size == last_size:
-                break
-            last_size = size
-            time.sleep(0.7)
-        shutil.copy2(source, target)
-        close_workbook(source, timeout=20, match_name_only=True)
-        return target
+        return copy_recent_export(target, since=started, timeout=timeout)
 
     def save_and_close(self, timeout: float = 240, retry: bool = True) -> None:
         bar = self._control(MENUBAR_ID)

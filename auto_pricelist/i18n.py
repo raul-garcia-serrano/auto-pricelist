@@ -130,6 +130,73 @@ _STRINGS: dict[str, dict[str, str]] = {
     "err_resume_missing": {"es": "Falta el fichero necesario para reanudar: {name}",
                            "en": "File needed to resume is missing: {name}"},
     "log_file": {"es": "Registro guardado en: {path}", "en": "Log saved to: {path}"},
+    # recovery
+    "err_title": {"es": "Se ha producido un problema", "en": "Something went wrong"},
+    "err_text": {"es": "Paso: {step}\nError: {err}", "en": "Step: {step}\nError: {err}"},
+    "err_manual_intro": {"es": "Puede reintentarlo o hacerlo usted manualmente y pulsar «Hecho, continuar»:",
+                         "en": "You can retry, or do it yourself and press 'Done, continue':"},
+    "btn_retry": {"es": "Reintentar", "en": "Retry"},
+    "btn_manual": {"es": "Hecho, continuar", "en": "Done, continue"},
+    "log_retry": {"es": "Reintentando «{step}»…", "en": "Retrying '{step}'…"},
+    "log_manual_done": {"es": "Acción completada manualmente por el usuario: {action}.",
+                        "en": "Action completed manually by the user: {action}."},
+    "err_manual_file": {"es": "No se encuentra el fichero: {name}", "en": "File not found: {name}"},
+    "err_iq_positions": {"es": "La exportación de IQ no tiene las posiciones esperadas (1.1.x): la lista no se "
+                                "importó bajo B&R-Product.",
+                         "en": "The IQ export does not have the expected positions (1.1.x): the list was not "
+                               "imported under B&R-Product."},
+    "action_sap_extract": {"es": "exportación VL06", "en": "VL06 export"},
+    "action_sf_quote": {"es": "oferta en Salesforce", "en": "Salesforce quote"},
+    "action_sf_open_iq": {"es": "abrir IQ", "en": "open IQ"},
+    "action_iq_attach": {"es": "abrir IQ", "en": "open IQ"},
+    "action_iq_name": {"es": "nombre de la oferta", "en": "quote name"},
+    "action_iq_config": {"es": "configuración B&R-Product", "en": "B&R-Product configuration"},
+    "action_iq_import_list": {"es": "importación de la lista de materiales", "en": "material list import"},
+    "action_iq_calc": {"es": "cálculo de precios", "en": "price calculation"},
+    "action_iq_export_file": {"es": "exportación de precios", "en": "price export"},
+    "action_iq_save": {"es": "guardar y cerrar IQ", "en": "save and close IQ"},
+    "manual_sap_extract": {
+        "es": "En SAP: VL06 › List Outbound Deliveries (filtros de la tarifa) › Item View › Spreadsheet (XLSX) y "
+              "guárdelo como:\n{path}",
+        "en": "In SAP: VL06 › List Outbound Deliveries (price list filters) › Item View › Spreadsheet (XLSX) and "
+              "save it as:\n{path}"},
+    "manual_sf_quote": {
+        "es": "En Salesforce: cuenta del cliente › Create Direct Quote (Quote Type «Price Information») › Create "
+              "Quote › Open IQ. Pulse «Hecho» cuando IQ esté abierto con la oferta.",
+        "en": "In Salesforce: customer account › Create Direct Quote (Quote Type 'Price Information') › Create "
+              "Quote › Open IQ. Press 'Done' when IQ shows the quote."},
+    "manual_sf_open_iq": {
+        "es": "Pulse «Open IQ» en Salesforce y acepte el aviso de Edge. Pulse «Hecho» cuando IQ esté abierto.",
+        "en": "Press 'Open IQ' in Salesforce and accept the Edge prompt. Press 'Done' when IQ is open."},
+    "manual_iq_attach": {
+        "es": "Espere a que IQ muestre la oferta (o ábrala desde Salesforce con «Edit IQ Quote») y pulse «Hecho».",
+        "en": "Wait until IQ shows the quote (or open it from Salesforce with 'Edit IQ Quote') and press 'Done'."},
+    "manual_iq_name": {
+        "es": "En IQ › Basic info, escriba en «Quote»:\n{name}\ny pulse Tab.",
+        "en": "In IQ › Basic info, type in 'Quote':\n{name}\nand press Tab."},
+    "manual_iq_config": {
+        "es": "En IQ › Configuration, pulse «Industry solution» y después «General configuration» (se crea "
+              "B&R-Product).",
+        "en": "In IQ › Configuration, click 'Industry solution' and then 'General configuration' (B&R-Product "
+              "is created)."},
+    "manual_iq_import": {
+        "es": "La lista ({n} referencias) ya está en el portapapeles. En IQ › Configuration: clic derecho en "
+              "«B&R-Product» › Import material list › clic en el cuadro › Ctrl+V › OK, y acepte los avisos con "
+              "«OK (all)». Pulse «Hecho» cuando termine la importación.",
+        "en": "The list ({n} items) is in the clipboard. In IQ › Configuration: right-click 'B&R-Product' › "
+              "Import material list › click the box › Ctrl+V › OK, and accept the warnings with 'OK (all)'. "
+              "Press 'Done' when the import has finished."},
+    "manual_iq_calc": {
+        "es": "Abra la pestaña «Calculation» de IQ y espere a que se calculen los precios.",
+        "en": "Open the IQ 'Calculation' tab and wait for the prices to be calculated."},
+    "manual_iq_export": {
+        "es": "En IQ › Calculation: clic derecho en la tabla › Export to Excel. La app recogerá el fichero "
+              "exportado al pulsar «Hecho».",
+        "en": "In IQ › Calculation: right-click the table › Export to Excel. The app picks up the exported file "
+              "when you press 'Done'."},
+    "manual_iq_save": {
+        "es": "En IQ: File › Save and Close (si pide campos obligatorios, rellénelos).",
+        "en": "In IQ: File › Save and Close (fill in any mandatory fields it asks for)."},
     "log_file_skipped": {"es": "«{name}» está abierto en Excel; no se ha actualizado (no afecta a la tarifa).",
                          "en": "'{name}' is open in Excel; it was not updated (the price list is not affected)."},
     "log_iq_imported": {"es": "Importación completada.", "en": "Import completed."},

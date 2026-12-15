@@ -44,6 +44,17 @@ class JobContext:
     def t(self, key: str, **kwargs) -> str:
         return tr(self.params.lang, key, **kwargs)
 
+    def sub(self, key: str, action: Callable[[], None]) -> None:
+        """Run a recoverable action once. If it fails, the user can retry it or do it by hand and continue;
+        actions already done are skipped when the step is run again."""
+        done = self.data.setdefault("done", set())
+        if key in done:
+            return
+        self.data["current"] = key
+        action()
+        done.add(key)
+        self.data.pop("current", None)
+
 
 class Cancelled(Exception):
     pass
@@ -88,11 +99,19 @@ def sap_connect(ctx: JobContext) -> None:
 def sap_extract(ctx: JobContext) -> None:
     from auto_pricelist import sap
     p = ctx.params
-    target = aux_dir(ctx) / f"SAP_VL06_{p.customer}.xlsx"
-    ctx.log(ctx.t("log_vl06"))
-    ctx.data["sap_export"] = sap.extract_deliveries(ctx.data["sap_session"], p.customer,
-                                                     p.date_from, p.date_to, target)
-    ctx.log(ctx.t("log_exported", name=target.name))
+    target = _sap_export_path(ctx)
+
+    def extract():
+        ctx.log(ctx.t("log_vl06"))
+        sap.extract_deliveries(ctx.data["sap_session"], p.customer, p.date_from, p.date_to, target)
+        ctx.log(ctx.t("log_exported", name=target.name))
+
+    ctx.sub("sap_extract", extract)
+    ctx.data["sap_export"] = target
+
+
+def _sap_export_path(ctx: JobContext) -> Path:
+    return aux_dir(ctx) / f"SAP_VL06_{ctx.params.customer}.xlsx"
 
 
 def analyze(ctx: JobContext) -> None:
@@ -127,65 +146,116 @@ def _sf_texts(ctx: JobContext) -> dict[str, str]:
 def sf_quote(ctx: JobContext) -> None:
     from auto_pricelist import iq
     from auto_pricelist.salesforce import Salesforce
-    ctx.log(ctx.t("log_sf_open"))
-    sf = Salesforce()
-    sf.on_login = lambda: ctx.log(ctx.t("log_sf_login"))
-    ctx.data["salesforce"] = sf
-    texts = _sf_texts(ctx)
-    name = sf.open_account(ctx.params.customer, ctx.choose, texts)
-    ctx.log(ctx.t("log_sf_account", name=name))
-    sf.create_direct_quote(ctx.params.customer, ctx.choose, texts)
-    ctx.log(ctx.t("log_sf_quote"))
-    ctx.data["iq_pids_before"] = iq.iq_pids()
-    sf.open_iq()
-    sf.close()
-    ctx.data.pop("salesforce", None)
+
+    def salesforce() -> Salesforce:
+        if "salesforce" not in ctx.data:
+            ctx.log(ctx.t("log_sf_open"))
+            sf = Salesforce()
+            sf.on_login = lambda: ctx.log(ctx.t("log_sf_login"))
+            ctx.data["salesforce"] = sf
+        return ctx.data["salesforce"]
+
+    def create_quote():
+        texts = _sf_texts(ctx)
+        sf = salesforce()
+        name = sf.open_account(ctx.params.customer, ctx.choose, texts)
+        ctx.log(ctx.t("log_sf_account", name=name))
+        sf.create_direct_quote(ctx.params.customer, ctx.choose, texts)
+        ctx.log(ctx.t("log_sf_quote"))
+
+    def open_iq():
+        ctx.data["iq_pids_before"] = iq.iq_pids()
+        salesforce().open_iq()
+
+    ctx.data.setdefault("iq_pids_before", iq.iq_pids())
+    ctx.sub("sf_quote", create_quote)
+    ctx.sub("sf_open_iq", open_iq)
+    sf = ctx.data.pop("salesforce", None)
+    if sf:
+        sf.close()
+
+
+def _iq(ctx: JobContext):
+    """IQ window of this job; re-attaches if IQ was restarted or opened by hand."""
+    from auto_pricelist.iq import IQ, iq_pids
+    app = ctx.data.get("iq")
+    if app is None or app.pid not in iq_pids():
+        app = IQ.attach_existing()
+        ctx.data["iq"] = app
+    return app
 
 
 def iq_import(ctx: JobContext) -> None:
     from auto_pricelist.iq import IQ
-    ctx.log(ctx.t("log_iq_wait"))
-    app = ctx.data.get("iq") or IQ.wait_for_new(ctx.data["iq_pids_before"])
-    ctx.data["iq"] = app
-    app.open_tab("Basic info")
-    name = app.customer_name() or ctx.data.get("customer_name", "")
-    app.set_quote_name(f"PriceList {name} {date.today():%d.%m.%Y}")
-    ctx.log(ctx.t("log_iq_config"))
-    app.add_general_configuration()
-    ctx.log(ctx.t("log_iq_import", n=len(ctx.data["summary"])))
-    app.import_material_list(
-        ctx.data["import_text"], ctx.log,
-        on_yes_all=lambda text: ctx.log(ctx.t("log_iq_yes_all", text=text)),
-        manual_hint=lambda: ctx.log(ctx.t("log_iq_manual")))
-    ctx.log(ctx.t("log_iq_imported"))
+
+    def attach():
+        ctx.log(ctx.t("log_iq_wait"))
+        if "iq" not in ctx.data:
+            ctx.data["iq"] = IQ.wait_for_new(ctx.data.get("iq_pids_before", set()))
+
+    def quote_name():
+        app = _iq(ctx)
+        app.open_tab("Basic info")
+        name = app.customer_name() or ctx.data.get("customer_name", "")
+        ctx.data["quote_name"] = f"PriceList {name} {date.today():%d.%m.%Y}"
+        app.set_quote_name(ctx.data["quote_name"])
+
+    def configuration():
+        ctx.log(ctx.t("log_iq_config"))
+        _iq(ctx).add_general_configuration()
+
+    def import_list():
+        ctx.log(ctx.t("log_iq_import", n=len(ctx.data["summary"])))
+        _iq(ctx).import_material_list(
+            ctx.data["import_text"], ctx.log,
+            on_yes_all=lambda text: ctx.log(ctx.t("log_iq_yes_all", text=text)),
+            manual_hint=lambda: ctx.log(ctx.t("log_iq_manual")))
+        ctx.log(ctx.t("log_iq_imported"))
+
+    ctx.sub("iq_attach", attach)
+    ctx.sub("iq_name", quote_name)
+    ctx.sub("iq_config", configuration)
+    ctx.sub("iq_import_list", import_list)
 
 
 def confirm_prices(ctx: JobContext) -> None:
-    ctx.log(ctx.t("log_iq_calc"))
-    app = ctx.data["iq"]
-    app.open_calculation()
+    def calculate():
+        ctx.log(ctx.t("log_iq_calc"))
+        _iq(ctx).open_calculation()
+
+    ctx.sub("iq_calc", calculate)
     if not ctx.params.review_prices:
         ctx.log(ctx.t("log_export_current"))
         return
-    app.bring_to_front()  # leave IQ › Calculation visible so the user can review/modify prices
+    _iq(ctx).bring_to_front()  # leave IQ › Calculation visible so the user can review/modify prices
     ctx.log(ctx.t("log_review_wait"))
     if not ctx.confirm(ctx.t("confirm_title"), ctx.t("confirm_text")):
         raise Cancelled(ctx.t("cancelled"))
 
 
+def _iq_export_path(ctx: JobContext) -> Path:
+    return aux_dir(ctx) / f"IQ_{ctx.params.customer}.xlsx"
+
+
 def iq_export(ctx: JobContext) -> None:
     from auto_pricelist.pricelist import read_iq_export
-    app = ctx.data["iq"]
-    target = aux_dir(ctx) / f"IQ_{ctx.params.customer}.xlsx"
-    app.export_prices(target)
-    _, items = read_iq_export(target)
-    if items.empty or not items["pos"].str.startswith("1.1.").all():
-        raise RuntimeError("IQ export: unexpected positions (import was not placed under B&R-Product 1.1).")
+    target = _iq_export_path(ctx)
+
+    def export():
+        _iq(ctx).export_prices(target)
+        _, items = read_iq_export(target)
+        if items.empty or not items["pos"].str.startswith("1.1.").all():
+            raise RuntimeError(ctx.t("err_iq_positions"))
+        ctx.log(ctx.t("log_iq_exported", name=target.name))
+
+    def save():
+        _iq(ctx).save_and_close()
+        ctx.data.pop("iq", None)
+        ctx.log(ctx.t("log_iq_saved"))
+
+    ctx.sub("iq_export_file", export)
     ctx.data["iq_export"] = target
-    ctx.log(ctx.t("log_iq_exported", name=target.name))
-    app.save_and_close()
-    ctx.data.pop("iq", None)
-    ctx.log(ctx.t("log_iq_saved"))
+    ctx.sub("iq_save", save)
 
 
 def pricelist(ctx: JobContext) -> None:
@@ -224,6 +294,79 @@ def cleanup(ctx: JobContext) -> None:
     sf = ctx.data.pop("salesforce", None)
     if sf:
         sf.close()
+
+
+# ---------- recovery: manual completion of a failed action ----------
+def _finish_sap_extract(ctx: JobContext) -> None:
+    path = _sap_export_path(ctx)
+    if not path.exists():
+        raise RuntimeError(ctx.t("err_manual_file", name=path))
+    ctx.data["sap_export"] = path
+
+
+def _finish_iq_attach(ctx: JobContext) -> None:
+    from auto_pricelist.iq import IQ
+    ctx.data["iq"] = IQ.attach_existing()
+
+
+def _finish_iq_export(ctx: JobContext) -> None:
+    from auto_pricelist.iq import copy_recent_export
+    target = _iq_export_path(ctx)
+    if not target.exists():
+        copy_recent_export(target, since=ctx.data.get("step_started", 0))
+    ctx.log(ctx.t("log_iq_exported", name=target.name))
+
+
+def _prepare_import_hint(ctx: JobContext) -> None:
+    from auto_pricelist.iq import _set_clipboard
+    _set_clipboard(ctx.data["import_text"])
+
+
+# action key -> (hint key, hint kwargs, function run before showing the hint, function run after «done by hand»)
+MANUAL = {
+    "sap_extract": ("manual_sap_extract", lambda c: {"path": _sap_export_path(c)}, None, _finish_sap_extract),
+    "sf_quote": ("manual_sf_quote", lambda c: {}, None, None),
+    "sf_open_iq": ("manual_sf_open_iq", lambda c: {}, None, None),
+    "iq_attach": ("manual_iq_attach", lambda c: {}, None, _finish_iq_attach),
+    "iq_name": ("manual_iq_name", lambda c: {"name": c.data.get("quote_name", "")}, None, None),
+    "iq_config": ("manual_iq_config", lambda c: {}, None, None),
+    "iq_import_list": ("manual_iq_import", lambda c: {"n": len(c.data.get("summary", []))},
+                       _prepare_import_hint, None),
+    "iq_calc": ("manual_iq_calc", lambda c: {}, None, None),
+    "iq_export_file": ("manual_iq_export", lambda c: {}, None, _finish_iq_export),
+    "iq_save": ("manual_iq_save", lambda c: {}, None, lambda c: c.data.pop("iq", None)),
+}
+# «Done by hand» for these actions also covers the next one
+MANUAL_ALSO = {"sf_quote": ("sf_open_iq",)}
+
+
+def manual_hint(ctx: JobContext) -> str | None:
+    """Instructions to complete the failed action by hand, or None if it cannot be done manually."""
+    key = ctx.data.get("current")
+    if key not in MANUAL:
+        return None
+    hint_key, kwargs, prepare, _ = MANUAL[key]
+    if prepare:
+        try:
+            prepare(ctx)
+        except Exception:
+            pass
+    return ctx.t(hint_key, **kwargs(ctx))
+
+
+def mark_manual(ctx: JobContext) -> None:
+    """The user completed the failed action by hand: check/collect its result and mark it as done."""
+    key = ctx.data.get("current")
+    if key not in MANUAL:
+        return
+    finish = MANUAL[key][3]
+    if finish:
+        finish(ctx)
+    done = ctx.data.setdefault("done", set())
+    done.add(key)
+    done.update(MANUAL_ALSO.get(key, ()))
+    ctx.data.pop("current", None)
+    ctx.log(ctx.t("log_manual_done", action=ctx.t(f"action_{key}")))
 
 
 def step_index(key: str) -> int:
@@ -291,4 +434,4 @@ def _demo_result(ctx: JobContext) -> None:
 
 
 __all__ = ["JobParams", "JobContext", "JobResult", "Step", "STEPS", "Cancelled", "cleanup", "demo_steps",
-           "prepare_resume", "MODE_UNIT", "MODE_CONSUMPTION"]
+           "prepare_resume", "manual_hint", "mark_manual", "MODE_UNIT", "MODE_CONSUMPTION"]
