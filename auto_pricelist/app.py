@@ -773,6 +773,8 @@ class MainWindow(QMainWindow):
 
 
 def main() -> int:
+    if "--selftest" in sys.argv:
+        return _selftest()
     # Own taskbar identity: otherwise Windows groups the window under pythonw.exe and shows the Python icon.
     try:
         import ctypes
@@ -800,6 +802,35 @@ def main() -> int:
     win.show()
     _set_taskbar_identity(int(win.winId()))
     return app.exec()
+
+
+def _selftest() -> int:
+    """Build check of the packaged app: import every module and write both price list types to %TEMP%.
+    Catches dependencies missing from the bundle (e.g. Pillow, needed by openpyxl for the logo)."""
+    import tempfile
+    from datetime import date
+
+    log = Path(tempfile.gettempdir()) / "autopricelist_selftest.log"
+    try:
+        import auto_pricelist.analysis  # noqa: F401
+        import auto_pricelist.iq  # noqa: F401
+        import auto_pricelist.salesforce  # noqa: F401
+        import auto_pricelist.sap  # noqa: F401
+        from auto_pricelist.pricelist import PricelistInfo, build_pricelist, write_pricelist
+
+        app = QApplication(sys.argv)  # noqa: F841 – needed to render the logo
+        items = pd.DataFrame({"ref": ["X20BM11", "X20TB12"], "desc": ["Bus module", "Terminal block"],
+                              "price": [5.71, 3.57]})
+        info = PricelistInfo("000000", "Selftest", date.today(), date.today())
+        for mode in (MODE_UNIT, MODE_CONSUMPTION):
+            target = Path(tempfile.gettempdir()) / f"autopricelist_selftest_{mode}.xlsx"
+            write_pricelist(build_pricelist(items, {"X20BM11": 3, "X20TB12": 7}, mode), info, mode, "es", target)
+            target.unlink()
+        log.write_text("OK", encoding="utf-8")
+        return 0
+    except Exception:
+        log.write_text(traceback.format_exc(), encoding="utf-8")
+        return 1
 
 
 def _set_taskbar_identity(hwnd: int) -> None:

@@ -35,7 +35,10 @@ powershell -ExecutionPolicy Bypass -File packaging\build.ps1
 ```
 Requiere [Inno Setup](https://jrsoftware.org/isinfo.php) 6/7 (instalable por usuario). El script crea un entorno de
 compilación en `%LOCALAPPDATA%\Auto-Pricelist-build` (fuera de OneDrive: compilar en carpetas sincronizadas es muy
-lento), empaqueta con PyInstaller y genera `dist\installer\Auto-Pricelist-Setup-<versión>.exe`.
+lento), empaqueta con PyInstaller, ejecuta un autotest del exe empaquetado (`Auto-Pricelist.exe --selftest`: importa todos
+los módulos y genera ambos tipos de tarifa; si falta alguna dependencia en el paquete, la compilación se detiene) y
+genera `dist\installer\Auto-Pricelist-Setup-<versión>.exe`. Toda dependencia usada en ejecución debe figurar en
+`requirements.txt` (p. ej. Pillow, que openpyxl necesita para insertar el logo).
 La versión se toma de `APP_VERSION` en `auto_pricelist/__init__.py`.
 
 ## Instalación (desarrollo)

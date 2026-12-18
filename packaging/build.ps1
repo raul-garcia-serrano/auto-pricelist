@@ -44,6 +44,15 @@ $env:AP_VERSION_FILE = Join-Path $work "version_info.txt"
 & $python -m PyInstaller packaging\auto_pricelist.spec --noconfirm --clean --distpath "$work\dist" --workpath "$work\pyinstaller"
 if ($LASTEXITCODE -ne 0) { throw "PyInstaller failed" }
 
+# Smoke test of the packaged exe (imports + both price list types) before building the installer
+$exe = Join-Path $work "dist\Auto-Pricelist\Auto-Pricelist.exe"
+$test = Start-Process $exe -ArgumentList "--selftest" -Wait -PassThru
+if ($test.ExitCode -ne 0) {
+    Get-Content (Join-Path $env:TEMP "autopricelist_selftest.log")
+    throw "Self-test of the packaged app failed"
+}
+Write-Host "Self-test OK"
+
 $iscc = @("$env:LOCALAPPDATA\Programs\Inno Setup 7\ISCC.exe", "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe",
           "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
 if (-not $iscc) { throw "Inno Setup (ISCC.exe) not found" }
