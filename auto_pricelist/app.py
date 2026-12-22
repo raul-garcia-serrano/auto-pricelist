@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pandas as pd
 from PySide6.QtCore import (QAbstractTableModel, QDate, QDir, QModelIndex, QSettings, QSortFilterProxyModel,
-                            QStandardPaths, Qt, QThread, QUrl, Signal)
+                            QStandardPaths, Qt, QThread, QTimer, QUrl, Signal)
 from PySide6.QtGui import QDesktopServices, QIcon, QRegularExpressionValidator
 from PySide6.QtSvgWidgets import QSvgWidget
 from PySide6.QtWidgets import (
@@ -26,6 +26,7 @@ from auto_pricelist.i18n import DEFAULT_LANG, LANGUAGES, tr
 from auto_pricelist.pipeline import (STEPS, Cancelled, JobContext, JobParams, JobResult, Step, cleanup,
                                      demo_steps, manual_hint, mark_manual, prepare_resume)
 from auto_pricelist.pricelist import DESC, LEAD_DAYS, LEAD_WEEKS, PRICE, REF, TOTAL, UNITS
+from auto_pricelist.tour import Tour, TourStep
 from auto_pricelist.resources import asset_path
 
 LOGO_RATIO = 186.72 / 130.29
@@ -260,6 +261,44 @@ class MainWindow(QMainWindow):
         self.setCentralWidget(root)
 
         self.retranslate()
+        self.tour = Tour(self, self._tour_steps(), lambda: self.lang, self._tour_closed)
+
+    # ---------- guided tour ----------
+    def _tour_steps(self) -> list[TourStep]:
+        def form(*widgets: QWidget):
+            def before():
+                self.tabs.setCurrentIndex(0)
+                self.form_scroll.ensureWidgetVisible(widgets[-1], 0, 40)
+                self.form_scroll.ensureWidgetVisible(widgets[0], 0, 40)
+            return before
+
+        on_process = lambda: self.tabs.setCurrentIndex(0)  # noqa: E731
+        return [
+            TourStep("welcome", lambda: [], on_process),
+            TourStep("customer", lambda: [self.lbl_customer, self.customer], form(self.lbl_customer, self.customer)),
+            TourStep("period", lambda: [self.lbl_period, self.date_from, self.date_to],
+                     form(self.lbl_period, self.date_to)),
+            TourStep("mode", lambda: [self.lbl_mode, self.mode_unit, self.mode_consumption],
+                     form(self.lbl_mode, self.mode_consumption)),
+            TourStep("review", lambda: [self.lbl_review, self.review_no, self.review_yes],
+                     form(self.lbl_review, self.review_yes)),
+            TourStep("leadtime", lambda: [self.lbl_leadtime, self.leadtime_yes, self.leadtime_no],
+                     form(self.lbl_leadtime, self.leadtime_no)),
+            TourStep("output", lambda: [self.lbl_output, self.output_dir, self.browse_btn],
+                     form(self.lbl_output, self.browse_btn)),
+            TourStep("run", lambda: [self.run_btn], form(self.run_btn)),
+            TourStep("progress", lambda: self.rows + [self.progress], on_process),
+            TourStep("recovery", lambda: [self.lbl_log, self.log], on_process),
+            TourStep("results", lambda: [self.res_card], lambda: self.tabs.setCurrentIndex(1)),
+            TourStep("settings", lambda: [self.help_btn, self.theme_combo, self.lang_combo], on_process),
+        ]
+
+    def show_tour(self) -> None:
+        self.tour.start()
+
+    def _tour_closed(self) -> None:
+        self.tabs.setCurrentIndex(0)
+        self.settings.setValue("tour_seen", True)
 
     # ---------- construction ----------
     def _build_header(self) -> QWidget:
@@ -300,6 +339,11 @@ class MainWindow(QMainWindow):
         right.setSpacing(4)
         right.addStretch()
         row = QHBoxLayout()
+        self.help_btn = QPushButton(objectName="HelpButton")
+        self.help_btn.setCursor(Qt.PointingHandCursor)
+        self.help_btn.clicked.connect(self.show_tour)
+        row.addWidget(self.help_btn)
+        row.addSpacing(12)
         row.addWidget(self.theme_label)
         row.addWidget(self.theme_combo)
         row.addSpacing(12)
@@ -334,7 +378,8 @@ class MainWindow(QMainWindow):
         body = QHBoxLayout(page)
         body.setContentsMargins(24, 20, 24, 20)
         body.setSpacing(20)
-        body.addWidget(self._scrollable(self._build_form_card()), 5)
+        self.form_scroll = self._scrollable(self._build_form_card())
+        body.addWidget(self.form_scroll, 5)
         body.addWidget(self._build_progress_card(), 4)
         return page
 
@@ -406,6 +451,20 @@ class MainWindow(QMainWindow):
         lay.addLayout(reviews)
         lay.addSpacing(8)
 
+        self.lbl_leadtime = QLabel(objectName="FieldLabel")
+        lay.addWidget(self.lbl_leadtime)
+        leads = QHBoxLayout()
+        leads.setSpacing(10)
+        self.leadtime_group = QButtonGroup(self)
+        self.leadtime_yes, self.leadtime_no = ModeOption(), ModeOption()
+        for btn, value in ((self.leadtime_yes, True), (self.leadtime_no, False)):
+            btn.setProperty("leadtime", value)
+            self.leadtime_group.addButton(btn)
+            leads.addWidget(btn, 1)
+        (self.leadtime_yes if self.settings.value("lead_times", True, bool) else self.leadtime_no).setChecked(True)
+        lay.addLayout(leads)
+        lay.addSpacing(8)
+
         self.lbl_output = QLabel(objectName="FieldLabel")
         lay.addWidget(self.lbl_output)
         row = QHBoxLayout()
@@ -464,6 +523,7 @@ class MainWindow(QMainWindow):
         outer = QVBoxLayout(page)
         outer.setContentsMargins(24, 20, 24, 20)
         card, lay, self.res_title, self.res_hint = self._card()
+        self.res_card = card
         outer.addWidget(card)
 
         self.res_stack = QStackedWidget()
@@ -553,6 +613,11 @@ class MainWindow(QMainWindow):
         self.lbl_review.setText(t("review").upper())
         self.review_no.setText(f"{t('review_no')}\n{t('review_no_hint')}")
         self.review_yes.setText(f"{t('review_yes')}\n{t('review_yes_hint')}")
+        self.lbl_leadtime.setText(t("leadtime").upper())
+        self.leadtime_yes.setText(f"{t('leadtime_yes')}\n{t('leadtime_yes_hint')}")
+        self.leadtime_no.setText(f"{t('leadtime_no')}\n{t('leadtime_no_hint')}")
+        self.help_btn.setText(t("help"))
+        self.help_btn.setToolTip(t("help_tip"))
         self.lbl_output.setText(t("output_dir").upper())
         self.browse_btn.setText(t("browse"))
         busy = bool(self.worker and self.worker.isRunning())
@@ -572,6 +637,8 @@ class MainWindow(QMainWindow):
         self.res_open_xlsx.setText(t("res_open"))
         self.res_open_dir.setText(t("open_folder"))
         self._refresh_results()
+        if hasattr(self, "tour"):
+            self.tour.refresh()
         if not busy:
             self.statusBar().showMessage(t("demo") if self.demo else (t("dev_mode") if self.dev else t("ready")))
 
@@ -664,7 +731,8 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, APP_NAME, "\n".join(errors))
             return None
         return JobParams(customer, d_from, d_to, out, self.lang, self._mode(),
-                         bool(self.review_group.checkedButton().property("review")))
+                         bool(self.review_group.checkedButton().property("review")),
+                         bool(self.leadtime_group.checkedButton().property("leadtime")))
 
     def _start(self) -> None:
         params = self._validate()
@@ -674,6 +742,7 @@ class MainWindow(QMainWindow):
         self.settings.setValue("last_output_dir", str(params.output_dir))
         self.settings.setValue("mode", params.mode)
         self.settings.setValue("review_prices", params.review_prices)
+        self.settings.setValue("lead_times", params.lead_times)
 
         for r in self.rows:
             r.set_state("pending")
@@ -805,6 +874,8 @@ def main() -> int:
     sys.excepthook = report_unexpected
     win.show()
     _set_taskbar_identity(int(win.winId()))
+    if "--tour" in sys.argv or not win.settings.value("tour_seen", False, bool):
+        QTimer.singleShot(500, win.show_tour)  # first run: guide new users automatically
     return app.exec()
 
 

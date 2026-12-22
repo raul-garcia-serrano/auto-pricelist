@@ -108,6 +108,22 @@ Nombre del cliente = «Name of sold-to party» del export SAP; caracteres no vá
 - Buscador (filtro en todas las columnas), tabla con el contenido exacto de la tarifa (cabecera negra, filas alternas,
   orden original de la tarifa, ordenable por columna), botones «Abrir carpeta de salida» y «Abrir Excel», ruta del fichero.
 
+### Selector «Plazos de entrega» (versión 2)
+- Tarjetas «Incluir plazos de entrega» (por defecto) / «Sin plazos de entrega», persistido en
+  `QSettings("lead_times")` → `JobParams.lead_times`. Con «Sin plazos» el paso ZMM03 se omite (no se abre la
+  transacción) y la tarifa no lleva las columnas ni la nota de plazos.
+
+### Guía interactiva (tour) – `auto_pricelist/tour.py` (versión 2)
+- Superposición sobre la ventana que oscurece todo salvo el control explicado (recuadro naranja) y muestra una
+  burbuja junto a él: «Paso i de n», puntos de progreso, título, texto, «Saltar guía» / «Anterior» /
+  «Siguiente» («Empezar» en el primero, «Entendido» en el último). Teclado: ← → Intro Esc.
+- 12 pasos: bienvenida (qué hace la app y requisitos), cliente, periodo, tipo de tarifa, precios de IQ, plazos de
+  entrega, carpeta de salida, botón Generar (no tocar ratón/teclado en IQ), progreso, registro y recuperación de
+  errores, pestaña de resultados, idioma/tema/ayuda. Cambia de pestaña y desplaza el formulario automáticamente.
+- Textos en `i18n.py` (`tour_*`); si se cambia el idioma con la guía abierta se traduce al momento. Colores del
+  tema activo (claro/oscuro).
+- Se abre sola la primera vez (`QSettings("tour_seen")`) y siempre con el botón «? Ayuda» de la cabecera o `--tour`.
+
 ### Diálogos durante el proceso
 - Confirmación (paso 6): «Precios correctos, continuar» / «Cancelar proceso».
 - Selección (`choose`): `QInputDialog` con desplegable para cuenta SF / Price Agreement / OEM cuando no hay una única

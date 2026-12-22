@@ -65,8 +65,13 @@ O desde un terminal:
 .\.venv\Scripts\python -m auto_pricelist --dev    # modo depuración
 .\.venv\Scripts\python -m auto_pricelist --demo   # simula los pasos (para revisar la interfaz)
 ```
-Introduzca el código de cliente (Sold-To), el periodo, el tipo de tarifa y la carpeta de salida, y pulse
-**Generar tarifa**. Durante los pasos de IQ (2–3 min) no use el ratón ni el teclado.
+Introduzca el código de cliente (Sold-To), el periodo, el tipo de tarifa, si quiere revisar precios e incluir plazos
+de entrega, y la carpeta de salida, y pulse **Generar tarifa**. Durante los pasos de IQ (2–3 min) no use el ratón ni
+el teclado.
+
+**Guía de uso:** la primera vez que se abre la app aparece una guía interactiva paso a paso (en el idioma
+seleccionado). Se puede volver a ver en cualquier momento con el botón **? Ayuda** de la cabecera
+(o con `--tour`).
 
 Resultado:
 ```

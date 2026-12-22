@@ -22,6 +22,7 @@ class JobParams:
     lang: str = "es"
     mode: str = MODE_UNIT
     review_prices: bool = False
+    lead_times: bool = True
 
 
 @dataclass
@@ -158,6 +159,9 @@ def _read_lead_times(path: Path) -> dict[str, int]:
 
 def sap_leadtime(ctx: JobContext) -> None:
     from auto_pricelist import analysis, sap
+    if not ctx.params.lead_times:
+        ctx.log(ctx.t("log_zmm03_skipped"))
+        return
 
     def query():
         refs = list(ctx.data["summary"][analysis.REF])
@@ -307,7 +311,8 @@ def pricelist(ctx: JobContext) -> None:
     meta, items = read_iq_export(ctx.data["iq_export"])
     summary = ctx.data["summary"]
     units = dict(zip(summary[analysis.REF], summary[analysis.UNITS]))
-    df = build_pricelist(items, units, p.mode, lead_times=ctx.data.get("lead_times", {}))
+    df = build_pricelist(items, units, p.mode,
+                         lead_times=ctx.data.get("lead_times", {}) if p.lead_times else None)
     info = PricelistInfo(p.customer, ctx.data.get("customer_name") or meta.get("Company", ""),
                          p.date_from, p.date_to, meta.get("Currency", "EUR"))
     target = job_dir(ctx) / pricelist_filename(info, p.lang)
@@ -440,7 +445,7 @@ def prepare_resume(ctx: JobContext, start: int) -> None:
     ctx.data["sap_export"] = need(aux_dir(ctx) / f"SAP_VL06_{p.customer}.xlsx")
     if start > step_index("analyze"):
         analyze(ctx)
-    if start > step_index("sap_leadtime"):
+    if start > step_index("sap_leadtime") and p.lead_times:
         lead_file = _leadtime_path(ctx)
         ctx.data["lead_times"] = _read_lead_times(lead_file) if lead_file.exists() else {}
     if step_index("iq_import") <= start <= step_index("iq_export"):
@@ -479,7 +484,8 @@ def _demo_result(ctx: JobContext) -> None:
     units = {"X20TB12": 70, "X20BM11": 60, "8BAC0120.001-2": 21, "X20PS9400": 11,
              "5AP1120.156B-000": 5, "0TB103.91": 6}
     df = build_pricelist(items, units, p.mode, lead_times={"X20TB12": 5, "X20BM11": 15, "8BAC0120.001-2": 30,
-                                                           "X20PS9400": 12, "5AP1120.156B-000": 45})
+                                                           "X20PS9400": 12, "5AP1120.156B-000": 45}
+                         if p.lead_times else None)
     info = PricelistInfo(p.customer, "Demo Customer S.L.", p.date_from, p.date_to)
     target = job_dir(ctx) / pricelist_filename(info, p.lang)
     write_pricelist(df, info, p.mode, p.lang, target)

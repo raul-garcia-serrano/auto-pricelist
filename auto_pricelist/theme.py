@@ -168,6 +168,20 @@ QCalendarWidget QAbstractItemView:enabled {{
     selection-background-color: {ORANGE}; selection-color: {WHITE};
 }}
 QCalendarWidget QAbstractItemView:disabled {{ color: {p.disabled}; }}
+
+QPushButton#HelpButton {{ min-width: 0; padding: 4px 12px; border-radius: 13px; border: 1px solid {ORANGE}; }}
+#TourBubble {{
+    background: {p.surface}; border: 1px solid {p.line}; border-top: 4px solid {ORANGE}; border-radius: 8px;
+}}
+#TourBubble QLabel {{ background: transparent; }}
+#TourCounter {{ color: {ORANGE}; font-size: 8pt; font-weight: 700; letter-spacing: 1px; }}
+#TourTitle {{ color: {p.text}; font-size: 13pt; font-weight: 700; }}
+#TourText {{ color: {p.text}; font-size: 10pt; }}
+#TourDots {{ color: {ORANGE}; font-size: 7pt; letter-spacing: 2px; }}
+QPushButton#TourSkip {{ background: transparent; border: none; color: {p.muted}; min-width: 0; padding: 7px 4px; }}
+QPushButton#TourSkip:hover {{ color: {p.text}; text-decoration: underline; }}
+QPushButton#TourNext {{ background: {ORANGE}; color: {WHITE}; border: none; }}
+QPushButton#TourNext:hover {{ background: {ORANGE_HOVER}; }}
 """
 
 

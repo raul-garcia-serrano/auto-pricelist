@@ -29,6 +29,99 @@ _STRINGS: dict[str, dict[str, str]] = {
     "review_no_hint": {"es": "Sin pausa: exporta directamente", "en": "No pause: export directly"},
     "review_yes": {"es": "Revisar antes de exportar", "en": "Review before export"},
     "review_yes_hint": {"es": "Pausa en IQ › Calculation", "en": "Pause in IQ › Calculation"},
+    "leadtime": {"es": "Plazos de entrega", "en": "Lead times"},
+    "leadtime_yes": {"es": "Incluir plazos de entrega", "en": "Include lead times"},
+    "leadtime_yes_hint": {"es": "SAP ZMM03 · días laborables y semanas", "en": "SAP ZMM03 · working days and weeks"},
+    "leadtime_no": {"es": "Sin plazos de entrega", "en": "No lead times"},
+    "leadtime_no_hint": {"es": "No se consulta ZMM03", "en": "ZMM03 is not queried"},
+    "help": {"es": "?  Ayuda", "en": "?  Help"},
+    "help_tip": {"es": "Guía rápida de uso", "en": "Quick guide"},
+    # guided tour
+    "tour_counter": {"es": "Paso {i} de {n}", "en": "Step {i} of {n}"},
+    "tour_skip": {"es": "Saltar guía", "en": "Skip tour"},
+    "tour_prev": {"es": "Anterior", "en": "Back"},
+    "tour_next": {"es": "Siguiente", "en": "Next"},
+    "tour_start": {"es": "Empezar", "en": "Start"},
+    "tour_finish": {"es": "Entendido", "en": "Got it"},
+    "tour_welcome_title": {"es": "Bienvenido a Auto-Pricelist", "en": "Welcome to Auto-Pricelist"},
+    "tour_welcome_text": {
+        "es": "En 1 minuto le enseñamos a generar la tarifa de un cliente. La app lo hace todo por usted: consulta "
+              "SAP, crea la oferta en Salesforce, calcula los precios en IQ y le entrega un Excel listo para "
+              "enviar.<br><br><b>Antes de empezar:</b> abra SAP GUI con su sesión iniciada. Salesforce e IQ se "
+              "abren solos.<br><br><i>Use las flechas ← → del teclado o los botones. Esc cierra la guía.</i>",
+        "en": "In 1 minute we show you how to build a customer price list. The app does everything for you: it "
+              "queries SAP, creates the quote in Salesforce, calculates prices in IQ and delivers an Excel file "
+              "ready to send.<br><br><b>Before you start:</b> open SAP GUI and log in. Salesforce and IQ open by "
+              "themselves.<br><br><i>Use the ← → keys or the buttons. Esc closes the tour.</i>"},
+    "tour_customer_title": {"es": "¿Para qué cliente?", "en": "Which customer?"},
+    "tour_customer_text": {
+        "es": "Escriba el número de cliente de SAP (<b>Sold-To</b>), p. ej. 1000123. Se usa para buscar sus "
+              "entregas en SAP y su cuenta en Salesforce.",
+        "en": "Type the SAP customer number (<b>Sold-To</b>), e.g. 1000123. It is used to find the deliveries in "
+              "SAP and the account in Salesforce."},
+    "tour_period_title": {"es": "¿Qué periodo?", "en": "Which period?"},
+    "tour_period_text": {
+        "es": "La tarifa incluye las referencias que el cliente compró entre estas dos fechas (fecha de salida de "
+              "mercancía). Por defecto, el último año.",
+        "en": "The price list contains the items the customer bought between these two dates (goods issue date). "
+              "By default, the last year."},
+    "tour_mode_title": {"es": "Tipo de tarifa", "en": "Price list type"},
+    "tour_mode_text": {
+        "es": "<b>Unitaria:</b> precio de cada referencia, en orden alfabético.<br><b>De consumo:</b> añade las "
+              "unidades compradas y el importe total, ordenada por facturación. Útil para negociar.",
+        "en": "<b>Unit prices:</b> price of each item, in alphabetical order.<br><b>Consumption:</b> adds the "
+              "units bought and the total amount, sorted by revenue. Useful for negotiations."},
+    "tour_review_title": {"es": "¿Revisar precios?", "en": "Review prices?"},
+    "tour_review_text": {
+        "es": "<b>Exportar con precios actuales:</b> todo automático.<br><b>Revisar antes de exportar:</b> la app "
+              "se detiene en IQ › Calculation para que revise o ajuste precios, y sigue cuando pulse "
+              "«Continuar».",
+        "en": "<b>Export with current prices:</b> fully automatic.<br><b>Review before export:</b> the app stops "
+              "at IQ › Calculation so you can check or adjust prices, and goes on when you press 'Continue'."},
+    "tour_leadtime_title": {"es": "Plazos de entrega", "en": "Lead times"},
+    "tour_leadtime_text": {
+        "es": "Añade a la tarifa el plazo de entrega estándar de cada referencia (SAP ZMM03), en días laborables "
+              "y en semanas. Si no lo necesita, elija «Sin plazos de entrega».",
+        "en": "Adds the standard lead time of each item (SAP ZMM03) to the price list, in working days and in "
+              "weeks. If you don't need it, choose 'No lead times'."},
+    "tour_output_title": {"es": "¿Dónde se guarda?", "en": "Where is it saved?"},
+    "tour_output_text": {
+        "es": "Aquí se crea una carpeta por tarifa con el Excel final y una subcarpeta «Archivos auxiliares» con "
+              "los ficheros intermedios. La app recuerda la última carpeta usada.",
+        "en": "A folder per price list is created here, with the final Excel file and an 'Auxiliary files' "
+              "subfolder with the intermediate files. The app remembers the last folder used."},
+    "tour_run_title": {"es": "¡A generar!", "en": "Generate!"},
+    "tour_run_text": {
+        "es": "Pulse este botón para empezar. El proceso dura unos minutos.<br><br><b>Importante:</b> mientras la "
+              "app trabaja en IQ, <b>no use el ratón ni el teclado</b>; los necesita para escribir en IQ.",
+        "en": "Press this button to start. The process takes a few minutes.<br><br><b>Important:</b> while the "
+              "app works in IQ, <b>do not use the mouse or keyboard</b>; it needs them to type in IQ."},
+    "tour_progress_title": {"es": "Siga el progreso", "en": "Follow the progress"},
+    "tour_progress_text": {
+        "es": "Cada paso se marca al completarse. Si hace falta su decisión (p. ej. elegir el Price Agreement), "
+              "aparecerá una ventana para que elija.",
+        "en": "Each step is ticked when completed. If a decision is needed (e.g. choosing the Price Agreement), a "
+              "window will ask you."},
+    "tour_recovery_title": {"es": "Si algo falla, no se pierde nada", "en": "If something fails, nothing is lost"},
+    "tour_recovery_text": {
+        "es": "Aquí verá qué ocurre en cada momento. Si un paso falla, podrá elegir <b>Reintentar</b>, o hacerlo "
+              "usted a mano siguiendo las instrucciones y pulsar <b>Hecho, continuar</b>: la app sigue desde ese "
+              "punto. El registro se guarda automáticamente.",
+        "en": "Here you see what is happening at any time. If a step fails you can <b>Retry</b>, or do it by hand "
+              "following the instructions and press <b>Done, continue</b>: the app resumes from there. The log is "
+              "saved automatically."},
+    "tour_results_title": {"es": "Su tarifa, de un vistazo", "en": "Your price list at a glance"},
+    "tour_results_text": {
+        "es": "Al terminar, en «Datos obtenidos» verá el resumen y la tabla de la tarifa: busque referencias, "
+              "ordene pulsando en las columnas y abra el Excel con un clic.",
+        "en": "When finished, 'Results' shows the summary and the price list table: search items, sort by "
+              "clicking the columns and open the Excel file with one click."},
+    "tour_settings_title": {"es": "Idioma, tema y ayuda", "en": "Language, theme and help"},
+    "tour_settings_text": {
+        "es": "El idioma elegido también se usa en la tarifa generada. Puede cambiar a tema claro u oscuro y "
+              "volver a ver esta guía cuando quiera con <b>Ayuda</b>.",
+        "en": "The selected language is also used in the generated price list. You can switch between light and "
+              "dark theme and see this tour again at any time with <b>Help</b>."},
     "output_dir": {"es": "Carpeta de salida", "en": "Output folder"},
     "browse": {"es": "Examinar…", "en": "Browse…"},
     "run": {"es": "Generar tarifa  →", "en": "Generate price list  →"},
@@ -98,6 +191,8 @@ _STRINGS: dict[str, dict[str, str]] = {
     "log_summary": {"es": "{refs} referencias, {units} unidades en total.", "en": "{refs} items, {units} units in total."},
     "log_zmm03": {"es": "Consultando plazos de entrega en ZMM03 ({n} referencias)…",
                   "en": "Querying lead times in ZMM03 ({n} items)…"},
+    "log_zmm03_skipped": {"es": "Plazos de entrega no incluidos (opción seleccionada): no se consulta ZMM03.",
+                          "en": "Lead times not included (selected option): ZMM03 is not queried."},
     "log_zmm03_done": {"es": "Plazos de entrega obtenidos: {n} de {total} referencias.",
                        "en": "Lead times retrieved: {n} of {total} items."},
     "log_zmm03_missing": {"es": "Sin plazo de entrega en ZMM03 (quedarán en blanco): {refs}",
