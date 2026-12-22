@@ -47,7 +47,10 @@ Implementación: `auto_pricelist/app.py`, estilos en `auto_pricelist/theme.py` (
   - Periodo (Plan Gds Mvmnt Date): dos `QDateEdit` con calendario, formato `dd.MM.yyyy`;
     por defecto hoy-1 año → hoy.
   - Carpeta de salida + «Examinar…»; por defecto carpeta Documentos del usuario (`QStandardPaths`).
-  - Botón primario naranja «Generar tarifa →» y botón secundario «Abrir carpeta de salida».
+  - Botón primario naranja «Generar tarifa →» y, a su izquierda en la misma fila, «Abrir carpeta de salida»
+    (en modo depuración también el selector «Empezar en el paso»).
+  - **Sin scroll** (versión 2): cliente y periodo en una sola fila (Desde/Hasta como tooltip); el formulario completo
+    necesita ≈ 560 px y cabe en el portátil al 125 % (1536×816 lógicos → 577 px disponibles).
   - Último cliente y carpeta se recuerdan con `QSettings` (registro de Windows, sin rutas fijas).
 - **Tarjeta derecha «Progreso»** (60%): lista de pasos con insignia circular numerada
   (pendiente = borde gris, en curso = naranja, completado = negro con ✓, error = rojo «!»,
@@ -348,8 +351,9 @@ Automatización con **pywinauto** + mensajes Win32 (`auto_pricelist/iq.py`). IQ 
 - Entrada real (campo Quote, diálogo de importación, aviso de Edge): posición del elemento leída en cada ejecución
   (`GetWindowRect`, píxeles físicos en cualquier monitor, también con coordenadas negativas) tras traer la ventana
   al frente y comprobarlo.
-- Interfaz: la ventana se ajusta a la pantalla disponible (`availableGeometry`) y el formulario tiene desplazamiento
-  vertical si no cabe (portátil al 125 % ≈ 1536×816 px lógicos). Tamaño mínimo 1060×640.
+- Interfaz: la ventana se ajusta a la pantalla disponible (`availableGeometry`); el formulario cabe sin scroll en el
+  portátil al 125 % (≈ 1536×816 px lógicos). El desplazamiento vertical solo aparece como último recurso si el
+  usuario reduce la ventana por debajo de ese alto. Tamaño mínimo 1060×640.
 - Pendiente de probar por el usuario: solo portátil, 3 pantallas, IQ abierto en el monitor al 100 %.
 
 ## 11. Exportar precios de IQ (VALIDADO)

@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 import sys
 import threading
@@ -397,30 +397,27 @@ class MainWindow(QMainWindow):
     def _build_form_card(self) -> QWidget:
         card, lay, self.form_title, self.form_hint = self._card()
 
+        # Customer and period on one row so the whole form fits without scrolling
+        top = QGridLayout()
+        top.setHorizontalSpacing(12)
+        top.setVerticalSpacing(4)
         self.lbl_customer = QLabel(objectName="FieldLabel")
-        lay.addWidget(self.lbl_customer)
         self.customer = QLineEdit()
         self.customer.setValidator(QRegularExpressionValidator(r"[A-Za-z0-9]{1,10}"))
         self.customer.setText(self.settings.value("last_customer", "", str))
-        lay.addWidget(self.customer)
-        lay.addSpacing(8)
-
         self.lbl_period = QLabel(objectName="FieldLabel")
-        lay.addWidget(self.lbl_period)
-        dates = QGridLayout()
-        dates.setHorizontalSpacing(12)
-        dates.setVerticalSpacing(2)
         today = QDate.currentDate()
         self.date_from = self._date_edit(today.addYears(-1))
         self.date_to = self._date_edit(today)
-        self.lbl_from = QLabel(objectName="CardHint")
-        self.lbl_to = QLabel(objectName="CardHint")
-        dates.addWidget(self.lbl_from, 0, 0)
-        dates.addWidget(self.lbl_to, 0, 1)
-        dates.addWidget(self.date_from, 1, 0)
-        dates.addWidget(self.date_to, 1, 1)
-        lay.addLayout(dates)
-        lay.addSpacing(8)
+        top.addWidget(self.lbl_customer, 0, 0)
+        top.addWidget(self.lbl_period, 0, 1, 1, 2)
+        top.addWidget(self.customer, 1, 0)
+        top.addWidget(self.date_from, 1, 1)
+        top.addWidget(self.date_to, 1, 2)
+        for col, stretch in enumerate((4, 3, 3)):
+            top.setColumnStretch(col, stretch)
+        lay.addLayout(top)
+        lay.addSpacing(6)
 
         self.lbl_mode = QLabel(objectName="FieldLabel")
         lay.addWidget(self.lbl_mode)
@@ -435,7 +432,7 @@ class MainWindow(QMainWindow):
         (self.mode_consumption if self.settings.value("mode", MODE_UNIT, str) == MODE_CONSUMPTION
          else self.mode_unit).setChecked(True)
         lay.addLayout(modes)
-        lay.addSpacing(8)
+        lay.addSpacing(6)
 
         self.lbl_review = QLabel(objectName="FieldLabel")
         lay.addWidget(self.lbl_review)
@@ -449,7 +446,7 @@ class MainWindow(QMainWindow):
             reviews.addWidget(btn, 1)
         (self.review_yes if self.settings.value("review_prices", False, bool) else self.review_no).setChecked(True)
         lay.addLayout(reviews)
-        lay.addSpacing(8)
+        lay.addSpacing(6)
 
         self.lbl_leadtime = QLabel(objectName="FieldLabel")
         lay.addWidget(self.lbl_leadtime)
@@ -463,7 +460,7 @@ class MainWindow(QMainWindow):
             leads.addWidget(btn, 1)
         (self.leadtime_yes if self.settings.value("lead_times", True, bool) else self.leadtime_no).setChecked(True)
         lay.addLayout(leads)
-        lay.addSpacing(8)
+        lay.addSpacing(6)
 
         self.lbl_output = QLabel(objectName="FieldLabel")
         lay.addWidget(self.lbl_output)
@@ -477,22 +474,33 @@ class MainWindow(QMainWindow):
         lay.addLayout(row)
 
         lay.addStretch()
+        lay.addSpacing(10)
+        buttons = QHBoxLayout()
+        buttons.setSpacing(10)
         self.lbl_start = QLabel(objectName="FieldLabel")
         self.start_combo = QComboBox(objectName="LangCombo")
         for i in range(len(STEPS)):
             self.start_combo.addItem("", i)
-        for w in (self.lbl_start, self.start_combo):
-            w.setVisible(self.dev)
-            lay.addWidget(w)
         if self.dev:
-            lay.addSpacing(8)
+            dev_box = QVBoxLayout()
+            dev_box.setSpacing(2)
+            dev_box.addWidget(self.lbl_start)
+            dev_box.addWidget(self.start_combo)
+            buttons.addLayout(dev_box, 1)
+        else:
+            self.lbl_start.hide()
+            self.start_combo.hide()
+        self.open_btn = QPushButton()
+        self.open_btn.clicked.connect(self._open_output)
+        self.open_btn.setMinimumHeight(44)
+        buttons.addWidget(self.open_btn)
         self.run_btn = QPushButton(objectName="Primary")
         self.run_btn.setCursor(Qt.PointingHandCursor)
         self.run_btn.clicked.connect(self._start)
-        lay.addWidget(self.run_btn)
-        self.open_btn = QPushButton()
-        self.open_btn.clicked.connect(self._open_output)
-        lay.addWidget(self.open_btn)
+        buttons.addWidget(self.run_btn, 1)
+        buttons.setAlignment(self.open_btn, Qt.AlignBottom)
+        buttons.setAlignment(self.run_btn, Qt.AlignBottom)
+        lay.addLayout(buttons)
         return card
 
     def _date_edit(self, value: QDate) -> QDateEdit:
@@ -605,8 +613,8 @@ class MainWindow(QMainWindow):
         self.lbl_customer.setText(t("customer").upper())
         self.customer.setPlaceholderText(t("customer_ph"))
         self.lbl_period.setText(t("period").upper())
-        self.lbl_from.setText(t("from"))
-        self.lbl_to.setText(t("to"))
+        self.date_from.setToolTip(t("from"))
+        self.date_to.setToolTip(t("to"))
         self.lbl_mode.setText(t("mode").upper())
         self.mode_unit.setText(f"{t('mode_unit')}\n{t('mode_unit_hint')}")
         self.mode_consumption.setText(f"{t('mode_consumption')}\n{t('mode_consumption_hint')}")
