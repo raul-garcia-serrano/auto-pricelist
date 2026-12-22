@@ -78,6 +78,7 @@ _STRINGS: dict[str, dict[str, str]] = {
     "step_sap_connect": {"es": "Conexión a SAP", "en": "SAP connection"},
     "step_sap_extract": {"es": "Extracción VL06 (entregas)", "en": "VL06 extraction (deliveries)"},
     "step_analyze": {"es": "Análisis de consumos", "en": "Consumption analysis"},
+    "step_sap_leadtime": {"es": "Plazos de entrega ZMM03", "en": "ZMM03 lead times"},
     "step_sf_quote": {"es": "Oferta nueva en Salesforce", "en": "New quote in Salesforce"},
     "step_iq_import": {"es": "Importación de materiales en IQ", "en": "Material import in IQ"},
     "step_confirm_prices": {"es": "Precios en IQ (cálculo / revisión)", "en": "IQ prices (calculation / review)"},
@@ -95,6 +96,12 @@ _STRINGS: dict[str, dict[str, str]] = {
     "log_vl06": {"es": "Consultando VL06 › List Outbound Deliveries…", "en": "Querying VL06 › List Outbound Deliveries…"},
     "log_exported": {"es": "Exportado: {name}", "en": "Exported: {name}"},
     "log_summary": {"es": "{refs} referencias, {units} unidades en total.", "en": "{refs} items, {units} units in total."},
+    "log_zmm03": {"es": "Consultando plazos de entrega en ZMM03 ({n} referencias)…",
+                  "en": "Querying lead times in ZMM03 ({n} items)…"},
+    "log_zmm03_done": {"es": "Plazos de entrega obtenidos: {n} de {total} referencias.",
+                       "en": "Lead times retrieved: {n} of {total} items."},
+    "log_zmm03_missing": {"es": "Sin plazo de entrega en ZMM03 (quedarán en blanco): {refs}",
+                          "en": "No lead time in ZMM03 (left blank): {refs}"},
     "err_no_deliveries": {"es": "El cliente no tiene entregas en el periodo indicado.",
                           "en": "The customer has no deliveries in the selected period."},
     "log_sf_open": {"es": "Abriendo Salesforce en Edge…", "en": "Opening Salesforce in Edge…"},
@@ -146,6 +153,7 @@ _STRINGS: dict[str, dict[str, str]] = {
                          "en": "The IQ export does not have the expected positions (1.1.x): the list was not "
                                "imported under B&R-Product."},
     "action_sap_extract": {"es": "exportación VL06", "en": "VL06 export"},
+    "action_sap_leadtime": {"es": "plazos de entrega ZMM03", "en": "ZMM03 lead times"},
     "action_sf_quote": {"es": "oferta en Salesforce", "en": "Salesforce quote"},
     "action_sf_open_iq": {"es": "abrir IQ", "en": "open IQ"},
     "action_iq_attach": {"es": "abrir IQ", "en": "open IQ"},
@@ -160,6 +168,12 @@ _STRINGS: dict[str, dict[str, str]] = {
               "guárdelo como:\n{path}",
         "en": "In SAP: VL06 › List Outbound Deliveries (price list filters) › Item View › Spreadsheet (XLSX) and "
               "save it as:\n{path}"},
+    "manual_sap_leadtime": {
+        "es": "Si pulsa «Hecho, continuar» la tarifa se genera sin plazos de entrega (columnas vacías), salvo que "
+              "guarde antes un Excel con la referencia en la columna A y los días laborables en la columna B en:\n"
+              "{path}",
+        "en": "If you press 'Done, continue' the price list is built without lead times (empty columns), unless you "
+              "first save an Excel file with the item in column A and the working days in column B as:\n{path}"},
     "manual_sf_quote": {
         "es": "En Salesforce: cuenta del cliente › Create Direct Quote (Quote Type «Price Information») › Create "
               "Quote › Open IQ. Pulse «Hecho» cuando IQ esté abierto con la oferta.",
@@ -230,6 +244,8 @@ _STRINGS: dict[str, dict[str, str]] = {
     "col_units": {"es": "Unidades", "en": "Units"},
     "col_price": {"es": "Precio unitario (€)", "en": "Unit price (€)"},
     "col_total": {"es": "Precio total (€)", "en": "Total price (€)"},
+    "col_lead_days": {"es": "Plazo de entrega (días laborables)", "en": "Lead time (working days)"},
+    "col_lead_weeks": {"es": "Plazo de entrega (semanas)", "en": "Lead time (weeks)"},
     "row_total": {"es": "TOTAL", "en": "TOTAL"},
     "doc_note": {"es": "Precios unitarios netos en EUR, IVA no incluido. Tarifa sujeta a las condiciones generales "
                        "de venta de B&R.",
@@ -237,6 +253,10 @@ _STRINGS: dict[str, dict[str, str]] = {
     "doc_note_consumption": {"es": "Unidades compradas en el periodo indicado. Importes calculados con los precios "
                                    "unitarios actuales.",
                              "en": "Units purchased in the stated period. Amounts calculated with current unit prices."},
+    "doc_note_leadtime": {"es": "Plazos de entrega estándar orientativos (1 semana = 5 días laborables), sujetos a "
+                                "confirmación en cada pedido.",
+                          "en": "Indicative standard lead times (1 week = 5 working days), subject to confirmation "
+                                "on each order."},
     "doc_page": {"es": "Página &P de &N", "en": "Page &P of &N"},
     "consumption_sheet_summary": {"es": "Resumen", "en": "Summary"},
     "consumption_sheet_data": {"es": "Datos SAP", "en": "SAP data"},

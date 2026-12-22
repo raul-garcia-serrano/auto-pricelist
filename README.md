@@ -5,17 +5,18 @@ a partir de las referencias que ha comprado en un periodo:
 
 1. **SAP** (VL06 › List Outbound Deliveries): extrae las entregas del cliente y las exporta a Excel.
 2. **Análisis**: agrupa las unidades consumidas por referencia.
-3. **Salesforce**: crea una *Direct Quote* (Price Information) en la cuenta del cliente y abre **IQ**.
-4. **IQ (CAMOS)**: crea la configuración, importa la lista de materiales, calcula precios, exporta y guarda la oferta.
-5. **Tarifa final**: Excel con el logo de B&R y solo Referencia, Descripción y Precio de venta
-   (sin descuentos, precios mínimos ni otros datos internos).
+3. **SAP** (ZMM03): consulta de golpe el plazo de entrega estándar (días laborables) de todas las referencias.
+4. **Salesforce**: crea una *Direct Quote* (Price Information) en la cuenta del cliente y abre **IQ**.
+5. **IQ (CAMOS)**: crea la configuración, importa la lista de materiales, calcula precios, exporta y guarda la oferta.
+6. **Tarifa final**: Excel con el logo de B&R, Referencia, Descripción, Precio de venta y plazo de entrega
+   (días laborables y semanas), sin descuentos, precios mínimos ni otros datos internos.
 
 Interfaz en **español / inglés** y dos tipos de tarifa:
 
 | Tipo | Contenido | Orden |
 |---|---|---|
-| Unitaria | Referencia · Descripción · Precio unitario | Alfabético |
-| De consumo | Referencia · Descripción · Unidades · Precio unitario · Precio total + TOTAL | Mayor facturación primero |
+| Unitaria | Referencia · Descripción · Precio unitario · Plazo (días lab.) · Plazo (semanas) | Alfabético |
+| De consumo | Referencia · Descripción · Unidades · Precio unitario · Precio total · Plazo (días lab.) · Plazo (semanas) + TOTAL | Mayor facturación primero |
 
 ## Requisitos
 - Windows 10/11, Python 3.12+.

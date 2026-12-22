@@ -189,6 +189,25 @@ Overall WM status, Sales Group, Total Weight, Delivery Type, Delivery Priority.
 - Validación: cliente <cliente>, 14.12.2025–14.12.2026 → 274 líneas, 141 referencias, 463 unidades.
 - Implementación: `auto_pricelist/analysis.py`.
 
+## 5b. Plazos de entrega ZMM03 (VALIDADO 22.12, versión 2)
+- Transacción **ZMM03** («General Material Master evaluation»), abierta con `/nZMM03`.
+- Consulta masiva: Material › botón selección múltiple (`btn%_SO_MATNR_%_APP_%-VALU_PUSH`) › *Delete Entire
+  Selection* (`btn[16]`) › *Upload from Clipboard* (`btn[24]`, referencias separadas por CRLF) › *Copy* (`btn[8]`)
+  › Execute (F8). Se desmarca «Do not evaluate lead time» (`chkPNOLEADT`). El resto de filtros (Sales Org A003,
+  Plant AT01, Storage location 1050…) se dejan con los valores por defecto de SAP.
+- Resultado: grid ALV `wnd[0]/usr/cntlGRID1/shellcont/shell`; columnas `MATNR` (Material) y **`LEADT`
+  («LeadTime», días laborables)**. Se lee directamente del grid (desplazando `FirstVisibleRow` porque el ALV solo
+  carga las filas visibles); si una referencia sale varias veces se toma la primera.
+- Validación: cliente <cliente>, 22.08–22.12.2026 → 76 referencias, 76 con plazo, **10,6 s**.
+- Salidas: `Archivos auxiliares/SAP_ZMM03_<cliente>.xlsx` (Referencia · días laborables · semanas). Se reutiliza
+  al reanudar en modo depuración.
+- Tarifa final: columnas «Plazo de entrega (días laborables)» (valor tal cual) y «Plazo de entrega (semanas)»
+  (= días / 5, 1 decimal) al final, en ambos tipos de tarifa; vacías si ZMM03 no devuelve la referencia.
+  Nota al pie: plazos estándar orientativos, sujetos a confirmación.
+- Recuperación: si falla, «Hecho, continuar» sigue sin plazos (o con el Excel que el usuario deje en la ruta
+  indicada: referencia en col. A, días en col. B).
+- Implementación: `sap.lead_times()`, paso `sap_leadtime` en `pipeline.py`.
+
 ## 6. Salesforce – crear oferta (VALIDADO)
 ### Control del navegador
 - Edge vía CDP: la app lanza (o reutiliza si ya responde) `msedge.exe --remote-debugging-port=9229

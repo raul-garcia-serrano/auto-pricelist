@@ -26,6 +26,8 @@ IQ_SP = "SP"  # header in the export is "SP\n [€]"
 
 # Language-independent column names of the price list DataFrame
 REF, DESC, UNITS, PRICE, TOTAL = "ref", "desc", "units", "price", "total"
+LEAD_DAYS, LEAD_WEEKS = "lead_days", "lead_weeks"
+WORKING_DAYS_PER_WEEK = 5
 
 
 @dataclass
@@ -60,7 +62,9 @@ def read_iq_export(path: Path) -> tuple[dict[str, str], pd.DataFrame]:
 
 
 def build_pricelist(items: pd.DataFrame, units_by_ref: dict[str, int], mode: str,
-                    exclude_zero_prices: bool = True) -> pd.DataFrame:
+                    exclude_zero_prices: bool = True, lead_times: dict[str, int] | None = None) -> pd.DataFrame:
+    """Price list rows. With `lead_times` (working days per reference, from SAP ZMM03) two columns are added:
+    lead time in working days and in weeks (references without lead time are left empty)."""
     df = items[[REF, DESC, PRICE]].drop_duplicates(subset=[REF]).copy()
     if exclude_zero_prices:
         df = df[df[PRICE] > 0]
@@ -70,6 +74,11 @@ def build_pricelist(items: pd.DataFrame, units_by_ref: dict[str, int], mode: str
         df = df.sort_values([TOTAL, REF], ascending=[False, True])[[REF, DESC, UNITS, PRICE, TOTAL]]
     else:
         df = df.sort_values(REF, key=lambda s: s.str.upper())
+    if lead_times is not None:
+        by_ref = {str(k).strip().upper(): v for k, v in lead_times.items()}
+        days = pd.to_numeric(df[REF].str.strip().str.upper().map(by_ref), errors="coerce")
+        df[LEAD_DAYS] = days.astype("Int64")
+        df[LEAD_WEEKS] = (days / WORKING_DAYS_PER_WEEK).round(1)
     return df.reset_index(drop=True)
 
 
@@ -108,9 +117,12 @@ def write_pricelist(df: pd.DataFrame, info: PricelistInfo, mode: str, lang: str,
         columns += [(UNITS, "col_units", 12), (PRICE, "col_price", 22), (TOTAL, "col_total", 20)]
     else:
         columns += [(PRICE, "col_price", 20)]
+    lead = LEAD_DAYS in df.columns
+    if lead:
+        columns += [(LEAD_DAYS, "col_lead_days", 16), (LEAD_WEEKS, "col_lead_weeks", 16)]
     letters = [chr(ord("B") + i) for i in range(len(columns))]
     first, last_col = letters[0], letters[-1]
-    numeric = {UNITS, PRICE, TOTAL}
+    numeric = {UNITS, PRICE, TOTAL, LEAD_DAYS, LEAD_WEEKS}
     money = '#,##0.00 "€"'
 
     wb = Workbook()
@@ -167,15 +179,21 @@ def write_pricelist(df: pd.DataFrame, info: PricelistInfo, mode: str, lang: str,
         c.value = tr(lang, label)
         c.font = Font(name=font, bold=True, color="FFFFFF")
         c.fill = black_fill
-        c.alignment = Alignment(vertical="center", indent=1,
+        c.alignment = Alignment(vertical="center", indent=1, wrap_text=True,
                                 horizontal="right" if key in numeric else "left")
-    ws.row_dimensions[header_row].height = 24
+    ws.row_dimensions[header_row].height = 34 if lead else 24
 
     for i, row in enumerate(df.to_dict("records"), start=header_row + 1):
         for letter, (key, _, _) in zip(letters, columns):
             c = ws[f"{letter}{i}"]
             value = row[key]
-            c.value = float(value) if key in (PRICE, TOTAL) else (int(value) if key == UNITS else value)
+            if key in numeric and pd.isna(value):
+                value = None
+            elif key in (PRICE, TOTAL, LEAD_WEEKS):
+                value = float(value)
+            elif key in (UNITS, LEAD_DAYS):
+                value = int(value)
+            c.value = value
             c.font = Font(name=font, size=10, bold=(key == REF))
             c.border = Border(bottom=thin)
             c.alignment = Alignment(vertical="center", indent=1,
@@ -205,6 +223,8 @@ def write_pricelist(df: pd.DataFrame, info: PricelistInfo, mode: str, lang: str,
 
     note_row = next_row + 1
     notes = [tr(lang, "doc_note")] + ([tr(lang, "doc_note_consumption")] if consumption else [])
+    if lead:
+        notes.append(tr(lang, "doc_note_leadtime"))
     for offset, note in enumerate(notes):
         c = ws[f"{first}{note_row + offset}"]
         c.value = note

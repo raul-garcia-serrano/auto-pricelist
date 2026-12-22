@@ -133,6 +133,47 @@ def analyze(ctx: JobContext) -> None:
     ctx.log(ctx.t("log_summary", refs=len(summary), units=int(summary[analysis.UNITS].sum())))
 
 
+def _leadtime_path(ctx: JobContext) -> Path:
+    return aux_dir(ctx) / f"SAP_ZMM03_{ctx.params.customer}.xlsx"
+
+
+def _write_lead_times(ctx: JobContext, refs: list[str], lead: dict[str, int]) -> None:
+    from auto_pricelist.pricelist import WORKING_DAYS_PER_WEEK
+    days = [lead.get(r) for r in refs]
+    df = pd.DataFrame({ctx.t("col_ref"): refs, ctx.t("col_lead_days"): pd.array(days, dtype="Int64"),
+                       ctx.t("col_lead_weeks"): [None if d is None else round(d / WORKING_DAYS_PER_WEEK, 1)
+                                                 for d in days]})
+    target = _leadtime_path(ctx)
+    try:
+        df.to_excel(target, index=False)
+    except PermissionError:
+        ctx.log(ctx.t("log_file_skipped", name=target.name))
+
+
+def _read_lead_times(path: Path) -> dict[str, int]:
+    df = pd.read_excel(path)
+    df = df[pd.to_numeric(df.iloc[:, 1], errors="coerce").notna()]
+    return {str(r).strip(): int(d) for r, d in zip(df.iloc[:, 0], df.iloc[:, 1])}
+
+
+def sap_leadtime(ctx: JobContext) -> None:
+    from auto_pricelist import analysis, sap
+
+    def query():
+        refs = list(ctx.data["summary"][analysis.REF])
+        ctx.log(ctx.t("log_zmm03", n=len(refs)))
+        session = ctx.data.get("sap_session") or sap.connect()
+        lead = sap.lead_times(session, refs)
+        ctx.data["lead_times"] = lead
+        _write_lead_times(ctx, refs, lead)
+        missing = [r for r in refs if r not in lead]
+        ctx.log(ctx.t("log_zmm03_done", n=len(lead), total=len(refs)))
+        if missing:
+            ctx.log(ctx.t("log_zmm03_missing", refs=", ".join(missing)))
+
+    ctx.sub("sap_leadtime", query)
+
+
 def _sf_texts(ctx: JobContext) -> dict[str, str]:
     return {
         "no_account": ctx.t("err_no_account", customer=ctx.params.customer),
@@ -266,7 +307,7 @@ def pricelist(ctx: JobContext) -> None:
     meta, items = read_iq_export(ctx.data["iq_export"])
     summary = ctx.data["summary"]
     units = dict(zip(summary[analysis.REF], summary[analysis.UNITS]))
-    df = build_pricelist(items, units, p.mode)
+    df = build_pricelist(items, units, p.mode, lead_times=ctx.data.get("lead_times", {}))
     info = PricelistInfo(p.customer, ctx.data.get("customer_name") or meta.get("Company", ""),
                          p.date_from, p.date_to, meta.get("Currency", "EUR"))
     target = job_dir(ctx) / pricelist_filename(info, p.lang)
@@ -282,6 +323,7 @@ STEPS: list[Step] = [
     Step("sap_connect", sap_connect),
     Step("sap_extract", sap_extract),
     Step("analyze", analyze),
+    Step("sap_leadtime", sap_leadtime),
     Step("sf_quote", sf_quote),
     Step("iq_import", iq_import),
     Step("confirm_prices", confirm_prices),
@@ -322,9 +364,16 @@ def _prepare_import_hint(ctx: JobContext) -> None:
     _set_clipboard(ctx.data["import_text"])
 
 
+def _finish_leadtime(ctx: JobContext) -> None:
+    """Continue without SAP: use the ZMM03 file if the user saved one, otherwise leave the lead times empty."""
+    path = _leadtime_path(ctx)
+    ctx.data["lead_times"] = _read_lead_times(path) if path.exists() else {}
+
+
 # action key -> (hint key, hint kwargs, function run before showing the hint, function run after «done by hand»)
 MANUAL = {
     "sap_extract": ("manual_sap_extract", lambda c: {"path": _sap_export_path(c)}, None, _finish_sap_extract),
+    "sap_leadtime": ("manual_sap_leadtime", lambda c: {"path": _leadtime_path(c)}, None, _finish_leadtime),
     "sf_quote": ("manual_sf_quote", lambda c: {}, None, None),
     "sf_open_iq": ("manual_sf_open_iq", lambda c: {}, None, None),
     "iq_attach": ("manual_iq_attach", lambda c: {}, None, _finish_iq_attach),
@@ -391,6 +440,9 @@ def prepare_resume(ctx: JobContext, start: int) -> None:
     ctx.data["sap_export"] = need(aux_dir(ctx) / f"SAP_VL06_{p.customer}.xlsx")
     if start > step_index("analyze"):
         analyze(ctx)
+    if start > step_index("sap_leadtime"):
+        lead_file = _leadtime_path(ctx)
+        ctx.data["lead_times"] = _read_lead_times(lead_file) if lead_file.exists() else {}
     if step_index("iq_import") <= start <= step_index("iq_export"):
         from auto_pricelist.iq import IQ
         ctx.data["iq"] = IQ.attach_existing()
@@ -426,7 +478,8 @@ def _demo_result(ctx: JobContext) -> None:
     })
     units = {"X20TB12": 70, "X20BM11": 60, "8BAC0120.001-2": 21, "X20PS9400": 11,
              "5AP1120.156B-000": 5, "0TB103.91": 6}
-    df = build_pricelist(items, units, p.mode)
+    df = build_pricelist(items, units, p.mode, lead_times={"X20TB12": 5, "X20BM11": 15, "8BAC0120.001-2": 30,
+                                                           "X20PS9400": 12, "5AP1120.156B-000": 45})
     info = PricelistInfo(p.customer, "Demo Customer S.L.", p.date_from, p.date_to)
     target = job_dir(ctx) / pricelist_filename(info, p.lang)
     write_pricelist(df, info, p.mode, p.lang, target)

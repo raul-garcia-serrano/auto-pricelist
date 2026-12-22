@@ -25,7 +25,7 @@ from auto_pricelist.config import MODE_CONSUMPTION, MODE_UNIT
 from auto_pricelist.i18n import DEFAULT_LANG, LANGUAGES, tr
 from auto_pricelist.pipeline import (STEPS, Cancelled, JobContext, JobParams, JobResult, Step, cleanup,
                                      demo_steps, manual_hint, mark_manual, prepare_resume)
-from auto_pricelist.pricelist import DESC, PRICE, REF, TOTAL, UNITS
+from auto_pricelist.pricelist import DESC, LEAD_DAYS, LEAD_WEEKS, PRICE, REF, TOTAL, UNITS
 from auto_pricelist.resources import asset_path
 
 LOGO_RATIO = 186.72 / 130.29
@@ -88,7 +88,8 @@ class PricelistModel(QAbstractTableModel):
     def set_data(self, df: pd.DataFrame, lang: str) -> None:
         self.beginResetModel()
         self.df = df.reset_index(drop=True)
-        labels = {REF: "col_ref", DESC: "col_desc", UNITS: "col_units", PRICE: "col_price", TOTAL: "col_total"}
+        labels = {REF: "col_ref", DESC: "col_desc", UNITS: "col_units", PRICE: "col_price", TOTAL: "col_total",
+                  LEAD_DAYS: "col_lead_days", LEAD_WEEKS: "col_lead_weeks"}
         self.keys = list(df.columns)
         self.headers = [tr(lang, labels[k]) for k in self.keys]
         self.endResetModel()
@@ -104,14 +105,17 @@ class PricelistModel(QAbstractTableModel):
             return None
         key = self.keys[index.column()]
         value = self.df.iat[index.row(), index.column()]
+        lead = key in (LEAD_DAYS, LEAD_WEEKS)
         if role == Qt.DisplayRole:
             if key in (PRICE, TOTAL):
                 return f"{value:,.2f} €".replace(",", "X").replace(".", ",").replace("X", ".")
+            if lead:
+                return "" if pd.isna(value) else f"{value:g}".replace(".", ",")
             return str(value)
         if role == Qt.UserRole:
-            return value
+            return (-1 if pd.isna(value) else float(value)) if lead else value
         if role == Qt.TextAlignmentRole:
-            return int((Qt.AlignRight if key in (UNITS, PRICE, TOTAL) else Qt.AlignLeft) | Qt.AlignVCenter)
+            return int((Qt.AlignRight if key in (UNITS, PRICE, TOTAL) or lead else Qt.AlignLeft) | Qt.AlignVCenter)
         if role == Qt.FontRole and key == REF:
             from PySide6.QtGui import QFont
             f = QFont()
@@ -824,7 +828,8 @@ def _selftest() -> int:
         info = PricelistInfo("000000", "Selftest", date.today(), date.today())
         for mode in (MODE_UNIT, MODE_CONSUMPTION):
             target = Path(tempfile.gettempdir()) / f"autopricelist_selftest_{mode}.xlsx"
-            write_pricelist(build_pricelist(items, {"X20BM11": 3, "X20TB12": 7}, mode), info, mode, "es", target)
+            write_pricelist(build_pricelist(items, {"X20BM11": 3, "X20TB12": 7}, mode, lead_times={"X20BM11": 12}),
+                            info, mode, "es", target)
             target.unlink()
         log.write_text("OK", encoding="utf-8")
         return 0

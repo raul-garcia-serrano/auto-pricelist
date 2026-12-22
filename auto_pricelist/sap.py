@@ -116,3 +116,56 @@ def extract_deliveries(session, customer: str, date_from: date, date_to: date, t
     close_workbook(target, match_name_only=True)
     session.StartTransaction("SESSION_MANAGER")
     return target
+
+
+def _set_clipboard(text: str) -> None:
+    import win32clipboard as cb
+    for _ in range(10):  # the clipboard may be briefly locked by another program
+        try:
+            cb.OpenClipboard()
+            break
+        except Exception:
+            time.sleep(0.2)
+    try:
+        cb.EmptyClipboard()
+        cb.SetClipboardText(text, cb.CF_UNICODETEXT)
+    finally:
+        cb.CloseClipboard()
+
+
+def lead_times(session, materials: list[str]) -> dict[str, int]:
+    """Standard lead time in working days per material (ZMM03 column «LeadTime»), all materials in one query.
+
+    Materials that ZMM03 does not return, or without a lead time, are left out of the result.
+    """
+    usr = "wnd[0]/usr/"
+    _open_transaction(session, "ZMM03", usr + "ctxtSO_MATNR-LOW")
+    session.findById(usr + "ctxtSO_MATNR-LOW").text = ""
+    session.findById(usr + "ctxtSO_MATNR-HIGH").text = ""
+    session.findById(usr + "chkPNOLEADT").selected = False  # «Do not evaluate lead time»
+
+    # Material › Multiple selection › Upload from clipboard › Copy
+    _set_clipboard("\r\n".join(materials) + "\r\n")
+    session.findById(usr + "btn%_SO_MATNR_%_APP_%-VALU_PUSH").press()
+    session.findById("wnd[1]/tbar[0]/btn[16]").press()  # Delete Entire Selection
+    session.findById("wnd[1]/tbar[0]/btn[24]").press()  # Upload from Clipboard
+    session.findById("wnd[1]/tbar[0]/btn[8]").press()   # Copy
+    session.findById("wnd[0]").sendVKey(8)  # Execute
+
+    grid = session.findById("wnd[0]/usr/cntlGRID1/shellcont/shell", False)
+    if grid is None:
+        msg = session.findById("wnd[0]/sbar").Text or "Sin resultados."
+        session.StartTransaction("SESSION_MANAGER")
+        raise SapError(f"ZMM03 no devolvió materiales: {msg}")
+
+    result: dict[str, int] = {}
+    visible = max(int(grid.VisibleRowCount), 1)
+    for row in range(grid.RowCount):
+        if row % visible == 0:
+            grid.FirstVisibleRow = row  # the ALV grid only loads the rows on screen
+        material = str(grid.GetCellValue(row, "MATNR")).strip()
+        value = str(grid.GetCellValue(row, "LEADT")).strip().replace(".", "").replace(",", "")
+        if material and value.isdigit() and material not in result:
+            result[material] = int(value)
+    session.StartTransaction("SESSION_MANAGER")
+    return result
