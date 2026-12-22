@@ -25,7 +25,9 @@ Interfaz en **español / inglés** y dos tipos de tarifa:
 - Excel (lo usan SAP e IQ para abrir sus exportaciones).
 
 ## Instalación (usuarios)
-Ejecutar `Auto-Pricelist-Setup-<versión>.exe`. Se instala **por usuario, sin permisos de administrador**
+Descargar `Auto-Pricelist-Setup-<versión>.exe` de la última versión en
+[Releases](https://github.com/raul-garcia-serrano/auto-pricelist/releases/latest) y ejecutarlo
+(si SmartScreen avisa, el instalador no está firmado: *Más información › Ejecutar de todas formas*). Se instala **por usuario, sin permisos de administrador**
 (`%LOCALAPPDATA%\Programs\Auto-Pricelist`), con accesos en el menú Inicio («Auto-Pricelist» y «Auto-Pricelist
 (depuración)»), escritorio opcional y desinstalación desde *Configuración › Aplicaciones*.
 
@@ -40,6 +42,10 @@ los módulos y genera ambos tipos de tarifa; si falta alguna dependencia en el p
 genera `dist\installer\Auto-Pricelist-Setup-<versión>.exe`. Toda dependencia usada en ejecución debe figurar en
 `requirements.txt` (p. ej. Pillow, que openpyxl necesita para insertar el logo).
 La versión se toma de `APP_VERSION` en `auto_pricelist/__init__.py`.
+
+**Publicar una versión:** subir `APP_VERSION`, compilar, hacer commit/push y en GitHub ›
+*Releases › Draft a new release* crear la etiqueta `v<versión>` y adjuntar el `.exe` de `dist\installer`
+(los binarios no se suben al repositorio; `dist/` está en `.gitignore`).
 
 ## Instalación (desarrollo)
 ```powershell
