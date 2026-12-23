@@ -1,4 +1,4 @@
-﻿# Auto-Pricelist – Especificaciones finales
+# Auto-Pricelist – Especificaciones finales
 
 Documento vivo. Contiene todo lo necesario para construir la aplicación final. Solo se añade
 información **validada** (pasos marcados CONSEGUIDO en [PLAN.md](./PLAN.md)).
@@ -49,7 +49,7 @@ Implementación: `auto_pricelist/app.py`, estilos en `auto_pricelist/theme.py` (
   - Carpeta de salida + «Examinar…»; por defecto carpeta Documentos del usuario (`QStandardPaths`).
   - Botón primario naranja «Generar tarifa →» y, a su izquierda en la misma fila, «Abrir carpeta de salida»
     (en modo depuración también el selector «Empezar en el paso»).
-  - **Sin scroll** (versión 2): cliente y periodo en una sola fila (Desde/Hasta como tooltip); el formulario completo
+  - **Sin scroll** (v0.2.0): cliente y periodo en una sola fila (Desde/Hasta como tooltip); el formulario completo
     necesita ≈ 560 px y cabe en el portátil al 125 % (1536×816 lógicos → 577 px disponibles).
   - Último cliente y carpeta se recuerdan con `QSettings` (registro de Windows, sin rutas fijas).
 - **Tarjeta derecha «Progreso»** (60%): lista de pasos con insignia circular numerada
@@ -111,12 +111,12 @@ Nombre del cliente = «Name of sold-to party» del export SAP; caracteres no vá
 - Buscador (filtro en todas las columnas), tabla con el contenido exacto de la tarifa (cabecera negra, filas alternas,
   orden original de la tarifa, ordenable por columna), botones «Abrir carpeta de salida» y «Abrir Excel», ruta del fichero.
 
-### Selector «Plazos de entrega» (versión 2)
+### Selector «Plazos de entrega» (v0.2.0)
 - Tarjetas «Incluir plazos de entrega» (por defecto) / «Sin plazos de entrega», persistido en
   `QSettings("lead_times")` → `JobParams.lead_times`. Con «Sin plazos» el paso ZMM03 se omite (no se abre la
   transacción) y la tarifa no lleva las columnas ni la nota de plazos.
 
-### Guía interactiva (tour) – `auto_pricelist/tour.py` (versión 2)
+### Guía interactiva (tour) – `auto_pricelist/tour.py` (v0.2.0)
 - Superposición sobre la ventana que oscurece todo salvo el control explicado (recuadro naranja) y muestra una
   burbuja junto a él: «Paso i de n», puntos de progreso, título, texto, «Saltar guía» / «Anterior» /
   «Siguiente» («Empezar» en el primero, «Entendido» en el último). Teclado: ← → Intro Esc.
@@ -198,7 +198,7 @@ Overall WM status, Sales Group, Total Weight, Delivery Type, Delivery Priority.
   venta (p.ej. X20TB12 en `P10` = packs de 10 → 4 vs 40 piezas).
 - Categorías de posición: TAN (estándar), ZM1H (cabecera producto configurado), ZM1U (componentes de
   configurado), ZSWR (software), ZLI1 (licencias).
-- **Subartículos excluidos (versión 2):** las líneas **ZM1U** son componentes internos de un equipo configurado
+- **Subartículos excluidos (v0.2.0):** las líneas **ZM1U** son componentes internos de un equipo configurado
   (posición superior = la ZM1H, precio 0): el cliente compra la cabecera, no los componentes. Se descartan
   **línea a línea** antes del pivot (`config.SUBITEM_CATEGORIES`). Si la misma referencia se vendió además suelta
   como repuesto (otra categoría, p. ej. TAN), se mantiene en la tarifa contando **solo las unidades vendidas
@@ -215,7 +215,7 @@ Overall WM status, Sales Group, Total Weight, Delivery Type, Delivery Priority.
 - Validación: cliente <cliente>, 14.12.2025–14.12.2026 → 274 líneas, 141 referencias, 463 unidades.
 - Implementación: `auto_pricelist/analysis.py`.
 
-## 5b. Plazos de entrega ZMM03 (VALIDADO 22.12, versión 2)
+## 5b. Plazos de entrega ZMM03 (VALIDADO 22.12, v0.2.0)
 - Transacción **ZMM03** («General Material Master evaluation»), abierta con `/nZMM03`.
 - Consulta masiva: Material › botón selección múltiple (`btn%_SO_MATNR_%_APP_%-VALU_PUSH`) › *Delete Entire
   Selection* (`btn[16]`) › *Upload from Clipboard* (`btn[24]`, referencias separadas por CRLF) › *Copy* (`btn[8]`)

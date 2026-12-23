@@ -1,5 +1,7 @@
 # Auto-Pricelist
 
+> **Estado: beta (0.x)** – en pruebas, pendiente de validar con más usuarios.
+
 Aplicación de escritorio para Windows que genera automáticamente la **tarifa de precios de un cliente de B&R**
 a partir de las referencias que ha comprado en un periodo:
 
