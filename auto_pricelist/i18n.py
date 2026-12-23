@@ -189,6 +189,12 @@ _STRINGS: dict[str, dict[str, str]] = {
     "log_vl06": {"es": "Consultando VL06 › List Outbound Deliveries…", "en": "Querying VL06 › List Outbound Deliveries…"},
     "log_exported": {"es": "Exportado: {name}", "en": "Exported: {name}"},
     "log_summary": {"es": "{refs} referencias, {units} unidades en total.", "en": "{refs} items, {units} units in total."},
+    "log_subitems": {
+        "es": "Descartadas {lines} líneas de subartículos de equipos configurados ({cats}): {refs} referencias solo "
+              "aparecían como subartículo; {kept} se mantienen porque también se vendieron sueltas (solo cuentan "
+              "esas unidades).",
+        "en": "Discarded {lines} lines of configured-product sub-items ({cats}): {refs} items only appeared as "
+              "sub-items; {kept} are kept because they were also sold separately (only those units count)."},
     "log_zmm03": {"es": "Consultando plazos de entrega en ZMM03 ({n} referencias)…",
                   "en": "Querying lead times in ZMM03 ({n} items)…"},
     "log_zmm03_skipped": {"es": "Plazos de entrega no incluidos (opción seleccionada): no se consulta ZMM03.",

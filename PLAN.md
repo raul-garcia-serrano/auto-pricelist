@@ -39,6 +39,7 @@ Estados: `PENDIENTE` · `EN CURSO` · `CONSEGUIDO` · `BLOQUEADO`
 | 18 | Lanzador y modo depuración | **CONSEGUIDO** | `Auto-Pricelist.bat`, `Auto-Pricelist (depuracion).bat` |
 | 19 | Empaquetado `.exe` + instalador | **CONSEGUIDO** (15.12, v1.0.0) | Instalación/arranque/desinstalación silenciosa probada; falta ejecución real completa desde la versión instalada |
 | 20 | **Versión 2** (rama `Version2`): plazo de entrega estándar por referencia (SAP ZMM03) en la tarifa | **CONSEGUIDO** (22.12) – prueba real del usuario OK | Selector «Plazos de entrega» (sí/no) y guía interactiva de uso añadidos |
+| 21 | Excluir subartículos de equipos configurados (Item category ZM1U); repuestos vendidos sueltos se mantienen con sus unidades | **CONSEGUIDO** (23.12) – validado con datos reales | Pendiente 2º criterio de verificación (usuario buscando filtro SAP) |
 
 ## Bitácora
 - 2026-12-14: Plan creado. Inicio del paso 1.

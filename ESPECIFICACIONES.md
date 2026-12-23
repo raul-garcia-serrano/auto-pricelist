@@ -196,9 +196,16 @@ Overall WM status, Sales Group, Total Weight, Delivery Type, Delivery Priority.
 ## 4–5. Análisis y lista de materiales (VALIDADO)
 - Cantidad: **`Actual delivery qty`** (unidades base/piezas). Motivo: `Delivery quantity` va en unidad de
   venta (p.ej. X20TB12 en `P10` = packs de 10 → 4 vs 40 piezas).
-- Se incluyen todas las categorías de posición: TAN (estándar), ZM1H (cabecera producto configurado),
-  ZM1U (componentes de configurado), ZSWR (software), ZLI1 (licencias).
-  **Futuro:** opción en la UI para excluir categorías.
+- Categorías de posición: TAN (estándar), ZM1H (cabecera producto configurado), ZM1U (componentes de
+  configurado), ZSWR (software), ZLI1 (licencias).
+- **Subartículos excluidos (versión 2):** las líneas **ZM1U** son componentes internos de un equipo configurado
+  (posición superior = la ZM1H, precio 0): el cliente compra la cabecera, no los componentes. Se descartan
+  **línea a línea** antes del pivot (`config.SUBITEM_CATEGORIES`). Si la misma referencia se vendió además suelta
+  como repuesto (otra categoría, p. ej. TAN), se mantiene en la tarifa contando **solo las unidades vendidas
+  sueltas**. El registro indica cuántas líneas/referencias se descartan. La hoja «Datos» conserva todas las líneas.
+  Validado con <cliente> (último año): 86 líneas ZM1U, 142 → 106 referencias, 36 solo subartículo, 1 mantenida
+  (TAN 1 + ZM1U 5 → 1 unidad). **Pendiente:** segundo criterio de verificación (p. ej. posición superior / precio
+  en el pedido) que está buscando el usuario.
 - Pivot: `groupby(Material).sum(Actual delivery qty)`, orden desc. por unidades (empate: referencia asc.).
 - Salidas:
   - `Consumos_<cliente>.xlsx`: hoja «Resumen» (Unidades, Referencia B&R) + hoja «Datos» (export SAP),

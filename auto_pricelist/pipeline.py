@@ -117,9 +117,16 @@ def _sap_export_path(ctx: JobContext) -> Path:
 
 def analyze(ctx: JobContext) -> None:
     from auto_pricelist import analysis
+    from auto_pricelist.config import SUBITEM_CATEGORIES
     p = ctx.params
     raw = analysis.load_export(ctx.data["sap_export"])
-    summary = analysis.summarize(raw)
+    sub = analysis.subitem_mask(raw, SUBITEM_CATEGORIES)
+    summary = analysis.summarize(raw, SUBITEM_CATEGORIES)
+    if sub.any():
+        sub_refs = set(raw.loc[sub, analysis.MATERIAL_COL].astype(str).str.strip())
+        kept = sub_refs & set(summary[analysis.REF])
+        ctx.log(ctx.t("log_subitems", lines=int(sub.sum()), cats=", ".join(sorted(SUBITEM_CATEGORIES)),
+                      refs=len(sub_refs - kept), kept=len(kept)))
     if summary.empty:
         raise RuntimeError(ctx.t("err_no_deliveries"))
     aux = aux_dir(ctx)
