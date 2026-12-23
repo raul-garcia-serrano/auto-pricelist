@@ -1,4 +1,4 @@
-﻿# Auto-Pricelist – Especificaciones finales
+# Auto-Pricelist – Especificaciones finales
 
 Documento vivo. Contiene todo lo necesario para construir la aplicación final. Solo se añade
 información **validada** (pasos marcados CONSEGUIDO en [PLAN.md](./PLAN.md)).
@@ -47,7 +47,10 @@ Implementación: `auto_pricelist/app.py`, estilos en `auto_pricelist/theme.py` (
   - Periodo (Plan Gds Mvmnt Date): dos `QDateEdit` con calendario, formato `dd.MM.yyyy`;
     por defecto hoy-1 año → hoy.
   - Carpeta de salida + «Examinar…»; por defecto carpeta Documentos del usuario (`QStandardPaths`).
-  - Botón primario naranja «Generar tarifa →» y botón secundario «Abrir carpeta de salida».
+  - Botón primario naranja «Generar tarifa →» y, a su izquierda en la misma fila, «Abrir carpeta de salida»
+    (en modo depuración también el selector «Empezar en el paso»).
+  - **Sin scroll** (v0.2.0): cliente y periodo en una sola fila (Desde/Hasta como tooltip); el formulario completo
+    necesita ≈ 560 px y cabe en el portátil al 125 % (1536×816 lógicos → 577 px disponibles).
   - Último cliente y carpeta se recuerdan con `QSettings` (registro de Windows, sin rutas fijas).
 - **Tarjeta derecha «Progreso»** (60%): lista de pasos con insignia circular numerada
   (pendiente = borde gris, en curso = naranja, completado = negro con ✓, error = rojo «!»,
@@ -107,6 +110,22 @@ Nombre del cliente = «Name of sold-to party» del export SAP; caracteres no vá
 - KPIs: nº referencias; en modo consumo además unidades compradas y facturación total.
 - Buscador (filtro en todas las columnas), tabla con el contenido exacto de la tarifa (cabecera negra, filas alternas,
   orden original de la tarifa, ordenable por columna), botones «Abrir carpeta de salida» y «Abrir Excel», ruta del fichero.
+
+### Selector «Plazos de entrega» (v0.2.0)
+- Tarjetas «Incluir plazos de entrega» (por defecto) / «Sin plazos de entrega», persistido en
+  `QSettings("lead_times")` → `JobParams.lead_times`. Con «Sin plazos» el paso ZMM03 se omite (no se abre la
+  transacción) y la tarifa no lleva las columnas ni la nota de plazos.
+
+### Guía interactiva (tour) – `auto_pricelist/tour.py` (v0.2.0)
+- Superposición sobre la ventana que oscurece todo salvo el control explicado (recuadro naranja) y muestra una
+  burbuja junto a él: «Paso i de n», puntos de progreso, título, texto, «Saltar guía» / «Anterior» /
+  «Siguiente» («Empezar» en el primero, «Entendido» en el último). Teclado: ← → Intro Esc.
+- 12 pasos: bienvenida (qué hace la app y requisitos), cliente, periodo, tipo de tarifa, precios de IQ, plazos de
+  entrega, carpeta de salida, botón Generar (no tocar ratón/teclado en IQ), progreso, registro y recuperación de
+  errores, pestaña de resultados, idioma/tema/ayuda. Cambia de pestaña y desplaza el formulario automáticamente.
+- Textos en `i18n.py` (`tour_*`); si se cambia el idioma con la guía abierta se traduce al momento. Colores del
+  tema activo (claro/oscuro).
+- Se abre sola la primera vez (`QSettings("tour_seen")`) y siempre con el botón «? Ayuda» de la cabecera o `--tour`.
 
 ### Diálogos durante el proceso
 - Confirmación (paso 6): «Precios correctos, continuar» / «Cancelar proceso».
@@ -177,9 +196,16 @@ Overall WM status, Sales Group, Total Weight, Delivery Type, Delivery Priority.
 ## 4–5. Análisis y lista de materiales (VALIDADO)
 - Cantidad: **`Actual delivery qty`** (unidades base/piezas). Motivo: `Delivery quantity` va en unidad de
   venta (p.ej. X20TB12 en `P10` = packs de 10 → 4 vs 40 piezas).
-- Se incluyen todas las categorías de posición: TAN (estándar), ZM1H (cabecera producto configurado),
-  ZM1U (componentes de configurado), ZSWR (software), ZLI1 (licencias).
-  **Futuro:** opción en la UI para excluir categorías.
+- Categorías de posición: TAN (estándar), ZM1H (cabecera producto configurado), ZM1U (componentes de
+  configurado), ZSWR (software), ZLI1 (licencias).
+- **Subartículos excluidos (v0.2.0):** las líneas **ZM1U** son componentes internos de un equipo configurado
+  (posición superior = la ZM1H, precio 0): el cliente compra la cabecera, no los componentes. Se descartan
+  **línea a línea** antes del pivot (`config.SUBITEM_CATEGORIES`). Si la misma referencia se vendió además suelta
+  como repuesto (otra categoría, p. ej. TAN), se mantiene en la tarifa contando **solo las unidades vendidas
+  sueltas**. El registro indica cuántas líneas/referencias se descartan. La hoja «Datos» conserva todas las líneas.
+  Validado con <cliente> (último año): 86 líneas ZM1U, 142 → 106 referencias, 36 solo subartículo, 1 mantenida
+  (TAN 1 + ZM1U 5 → 1 unidad). **Pendiente:** segundo criterio de verificación (p. ej. posición superior / precio
+  en el pedido) que está buscando el usuario.
 - Pivot: `groupby(Material).sum(Actual delivery qty)`, orden desc. por unidades (empate: referencia asc.).
 - Salidas:
   - `Consumos_<cliente>.xlsx`: hoja «Resumen» (Unidades, Referencia B&R) + hoja «Datos» (export SAP),
@@ -188,6 +214,25 @@ Overall WM status, Sales Group, Total Weight, Delivery Type, Delivery Priority.
     por confirmar en paso 9: cabecera sí/no, separador, etc.).
 - Validación: cliente <cliente>, 14.12.2025–14.12.2026 → 274 líneas, 141 referencias, 463 unidades.
 - Implementación: `auto_pricelist/analysis.py`.
+
+## 5b. Plazos de entrega ZMM03 (VALIDADO 22.12, v0.2.0)
+- Transacción **ZMM03** («General Material Master evaluation»), abierta con `/nZMM03`.
+- Consulta masiva: Material › botón selección múltiple (`btn%_SO_MATNR_%_APP_%-VALU_PUSH`) › *Delete Entire
+  Selection* (`btn[16]`) › *Upload from Clipboard* (`btn[24]`, referencias separadas por CRLF) › *Copy* (`btn[8]`)
+  › Execute (F8). Se desmarca «Do not evaluate lead time» (`chkPNOLEADT`). El resto de filtros (Sales Org A003,
+  Plant AT01, Storage location 1050…) se dejan con los valores por defecto de SAP.
+- Resultado: grid ALV `wnd[0]/usr/cntlGRID1/shellcont/shell`; columnas `MATNR` (Material) y **`LEADT`
+  («LeadTime», días laborables)**. Se lee directamente del grid (desplazando `FirstVisibleRow` porque el ALV solo
+  carga las filas visibles); si una referencia sale varias veces se toma la primera.
+- Validación: cliente <cliente>, 22.08–22.12.2026 → 76 referencias, 76 con plazo, **10,6 s**.
+- Salidas: `Archivos auxiliares/SAP_ZMM03_<cliente>.xlsx` (Referencia · días laborables · semanas). Se reutiliza
+  al reanudar en modo depuración.
+- Tarifa final: columnas «Plazo de entrega (días laborables)» (valor tal cual) y «Plazo de entrega (semanas)»
+  (= días / 5, 1 decimal) al final, en ambos tipos de tarifa; vacías si ZMM03 no devuelve la referencia.
+  Nota al pie: plazos estándar orientativos, sujetos a confirmación.
+- Recuperación: si falla, «Hecho, continuar» sigue sin plazos (o con el Excel que el usuario deje en la ruta
+  indicada: referencia en col. A, días en col. B).
+- Implementación: `sap.lead_times()`, paso `sap_leadtime` en `pipeline.py`.
 
 ## 6. Salesforce – crear oferta (VALIDADO)
 ### Control del navegador
@@ -313,8 +358,9 @@ Automatización con **pywinauto** + mensajes Win32 (`auto_pricelist/iq.py`). IQ 
 - Entrada real (campo Quote, diálogo de importación, aviso de Edge): posición del elemento leída en cada ejecución
   (`GetWindowRect`, píxeles físicos en cualquier monitor, también con coordenadas negativas) tras traer la ventana
   al frente y comprobarlo.
-- Interfaz: la ventana se ajusta a la pantalla disponible (`availableGeometry`) y el formulario tiene desplazamiento
-  vertical si no cabe (portátil al 125 % ≈ 1536×816 px lógicos). Tamaño mínimo 1060×640.
+- Interfaz: la ventana se ajusta a la pantalla disponible (`availableGeometry`); el formulario cabe sin scroll en el
+  portátil al 125 % (≈ 1536×816 px lógicos). El desplazamiento vertical solo aparece como último recurso si el
+  usuario reduce la ventana por debajo de ese alto. Tamaño mínimo 1060×640.
 - Pendiente de probar por el usuario: solo portátil, 3 pantallas, IQ abierto en el monitor al 100 %.
 
 ## 11. Exportar precios de IQ (VALIDADO)

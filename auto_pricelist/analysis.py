@@ -36,10 +36,20 @@ def customer_name(df: pd.DataFrame) -> str:
     return ""
 
 
-def summarize(df: pd.DataFrame, excluded_item_categories: set[str] | None = None) -> pd.DataFrame:
-    """Units per material, sorted by units desc (ties: reference asc). Columns: ref, units."""
+def subitem_mask(df: pd.DataFrame, categories: set[str] | frozenset[str]) -> pd.Series:
+    """True for the delivery lines whose item category is one of `categories`."""
+    if ITEM_CATEGORY_COL not in df.columns:
+        return pd.Series(False, index=df.index)
+    return df[ITEM_CATEGORY_COL].astype(str).str.strip().str.upper().isin({c.upper() for c in categories})
+
+
+def summarize(df: pd.DataFrame, excluded_item_categories: set[str] | frozenset[str] | None = None) -> pd.DataFrame:
+    """Units per material, sorted by units desc (ties: reference asc). Columns: ref, units.
+
+    Lines whose item category is in `excluded_item_categories` are dropped line by line, so a material keeps
+    only the units of its other lines (e.g. spare parts sold separately)."""
     if excluded_item_categories and ITEM_CATEGORY_COL in df.columns:
-        df = df[~df[ITEM_CATEGORY_COL].isin(excluded_item_categories)]
+        df = df[~subitem_mask(df, excluded_item_categories)]
     summary = (df.groupby(MATERIAL_COL, as_index=False)[QTY_COL].sum()
                  .rename(columns={MATERIAL_COL: REF, QTY_COL: UNITS}))
     summary[REF] = summary[REF].astype(str).str.strip()

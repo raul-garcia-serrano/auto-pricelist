@@ -37,7 +37,9 @@ Estados: `PENDIENTE` · `EN CURSO` · `CONSEGUIDO` · `BLOQUEADO`
 | 16 | Guardar oferta en IQ y cerrar | **CONSEGUIDO** | IQ Quote <n? oferta IQ> visible en Salesforce |
 | 17 | Integración del flujo completo en la app (idioma, modos, pestaña resultados, auxiliares) | **CONSEGUIDO** (15.12) – ejecución completa SAP→tarifa sin intervención (~4 min, script con el mismo pipeline) | Falta repetirlo desde la interfaz por el usuario |
 | 18 | Lanzador y modo depuración | **CONSEGUIDO** | `Auto-Pricelist.bat`, `Auto-Pricelist (depuracion).bat` |
-| 19 | Empaquetado `.exe` + instalador | **CONSEGUIDO** (15.12, v1.0.0) | Instalación/arranque/desinstalación silenciosa probada; falta ejecución real completa desde la versión instalada |
+| 19 | Empaquetado `.exe` + instalador | **CONSEGUIDO** (15.12, primer instalador; numeración corregida a beta 0.x el 23.12) | Instalación/arranque/desinstalación silenciosa probada; falta ejecución real completa desde la versión instalada |
+| 20 | **v0.2.0 (beta)** (desarrollada en la rama `Version2`, fusionada en `main` el 23.12): plazo de entrega estándar por referencia (SAP ZMM03) en la tarifa | **CONSEGUIDO** (22.12) – prueba real del usuario OK | Selector «Plazos de entrega» (sí/no) y guía interactiva de uso añadidos |
+| 21 | Excluir subartículos de equipos configurados (Item category ZM1U); repuestos vendidos sueltos se mantienen con sus unidades | **CONSEGUIDO** (23.12) – validado con datos reales | Pendiente 2º criterio de verificación (usuario buscando filtro SAP) |
 
 ## Bitácora
 - 2026-12-14: Plan creado. Inicio del paso 1.
