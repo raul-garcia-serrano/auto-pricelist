@@ -92,7 +92,9 @@ class PricelistModel(QAbstractTableModel):
         labels = {REF: "col_ref", DESC: "col_desc", UNITS: "col_units", PRICE: "col_price", TOTAL: "col_total",
                   LEAD_DAYS: "col_lead_days", LEAD_WEEKS: "col_lead_weeks"}
         self.keys = list(df.columns)
-        self.headers = [tr(lang, labels[k]) for k in self.keys]
+        # Long lead time headers on two lines so they don't squeeze the description column
+        self.headers = [tr(lang, labels[k]).replace(" (", "\n(") if k in (LEAD_DAYS, LEAD_WEEKS)
+                        else tr(lang, labels[k]) for k in self.keys]
         self.endResetModel()
 
     def rowCount(self, parent=QModelIndex()) -> int:

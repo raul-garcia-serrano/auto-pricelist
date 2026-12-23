@@ -119,7 +119,7 @@ def write_pricelist(df: pd.DataFrame, info: PricelistInfo, mode: str, lang: str,
         columns += [(PRICE, "col_price", 20)]
     lead = LEAD_DAYS in df.columns
     if lead:
-        columns += [(LEAD_DAYS, "col_lead_days", 16), (LEAD_WEEKS, "col_lead_weeks", 16)]
+        columns += [(LEAD_DAYS, "col_lead_days", 22), (LEAD_WEEKS, "col_lead_weeks", 20)]
     letters = [chr(ord("B") + i) for i in range(len(columns))]
     first, last_col = letters[0], letters[-1]
     numeric = {UNITS, PRICE, TOTAL, LEAD_DAYS, LEAD_WEEKS}
@@ -181,7 +181,7 @@ def write_pricelist(df: pd.DataFrame, info: PricelistInfo, mode: str, lang: str,
         c.fill = black_fill
         c.alignment = Alignment(vertical="center", indent=1, wrap_text=True,
                                 horizontal="right" if key in numeric else "left")
-    ws.row_dimensions[header_row].height = 34 if lead else 24
+    ws.row_dimensions[header_row].height = 44 if lead else 24
 
     for i, row in enumerate(df.to_dict("records"), start=header_row + 1):
         for letter, (key, _, _) in zip(letters, columns):
