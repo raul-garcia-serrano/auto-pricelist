@@ -10,7 +10,7 @@ from typing import Callable
 import pandas as pd
 
 from auto_pricelist.config import MODE_CONSUMPTION, MODE_UNIT
-from auto_pricelist.i18n import tr
+from auto_pricelist.i18n import DEFAULT_LANG, tr
 
 
 @dataclass
@@ -19,7 +19,7 @@ class JobParams:
     date_from: date
     date_to: date
     output_dir: Path
-    lang: str = "es"
+    lang: str = DEFAULT_LANG
     mode: str = MODE_UNIT
     review_prices: bool = False
     lead_times: bool = True

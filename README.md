@@ -80,8 +80,8 @@ teclado; Esc la cierra.
 ![Guía interactiva](docs/img/03-guia.png)
 
 ### Idioma y tema
-- **Español / English**: cambia la interfaz **y el idioma de la tarifa generada** (títulos, columnas, notas y nombres de
-  fichero).
+- **English / Español**: cambia la interfaz **y el idioma de la tarifa generada** (títulos, columnas, notas y nombres de
+  fichero). Por defecto inglés (también la guía de la primera ejecución); la elección se recuerda.
 - **Tema claro / oscuro**, con contraste adecuado en ambos (incluidas las ventanas emergentes).
 
 ![Tema oscuro en inglés](docs/img/04-modo-oscuro-en.png)

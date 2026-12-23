@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 LANGUAGES = {"es": "Español", "en": "English"}
-DEFAULT_LANG = "es"
+DEFAULT_LANG = "en"  # first run (no saved preference); the user can switch and the choice is remembered
 
 _STRINGS: dict[str, dict[str, str]] = {
     # --- UI ---

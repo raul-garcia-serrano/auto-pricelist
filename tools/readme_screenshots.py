@@ -2,7 +2,8 @@
 
     .\\.venv\\Scripts\\python tools\\readme_screenshots.py
 
-Uses temporary settings (the user's preferences are not touched) and needs Excel for the price list image.
+Uses a temporary settings file (the user's preferences in the registry are not touched) and needs Excel for the
+price list image.
 """
 from __future__ import annotations
 
@@ -16,8 +17,6 @@ from pathlib import Path, PureWindowsPath
 from PySide6.QtCore import QSettings, Qt
 from PySide6.QtWidgets import QApplication, QMessageBox
 
-QSettings.setDefaultFormat(QSettings.IniFormat)
-QSettings.setPath(QSettings.IniFormat, QSettings.UserScope, tempfile.mkdtemp())
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from auto_pricelist import app as A  # noqa: E402
@@ -25,6 +24,10 @@ from auto_pricelist import pipeline as P  # noqa: E402
 from auto_pricelist import theme  # noqa: E402
 from auto_pricelist.config import MODE_CONSUMPTION  # noqa: E402
 from auto_pricelist.i18n import tr  # noqa: E402
+
+# Never touch the user's real preferences (registry): the window gets a throw-away INI file instead
+_INI = Path(tempfile.mkdtemp()) / "settings.ini"
+A.QSettings = lambda *args: QSettings(str(_INI), QSettings.IniFormat)
 
 OUT = Path(__file__).resolve().parents[1] / "docs" / "img"
 CUSTOMER, NAME = "1000123", "Demo Customer S.L."

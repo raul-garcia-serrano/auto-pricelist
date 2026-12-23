@@ -90,6 +90,7 @@ Nombre del cliente = «Name of sold-to party» del export SAP; caracteres no vá
 
 ### Idioma (ES / EN) – `auto_pricelist/i18n.py`
 - Selector «Idioma / Language» en la cabecera (QComboBox), persistido en `QSettings("language")`.
+  **Por defecto inglés** (`i18n.DEFAULT_LANG`): primera ejecución de cada usuario, incluida la guía interactiva.
 - Cambia en caliente todos los textos de la UI y determina el idioma de **todo lo generado**: registro, nombres de
   fichero/carpeta, hoja, cabeceras, títulos y notas del Excel. Bloqueado durante una ejecución.
 - Todas las cadenas en un único diccionario `{clave: {"es":…, "en":…}}` con `tr(lang, clave, **kw)`.
